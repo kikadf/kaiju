@@ -5503,7 +5503,7 @@ index 33a3b3844a..e1431da4e1 100644
          *base::CommandLine::ForCurrentProcess());
  #endif
 diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
-index 0f43cb2b3c..1af8e289ae 100644
+index 87ed47fe76..2c2f95c561 100644
 --- a/chrome/browser/about_flags.cc
 +++ b/chrome/browser/about_flags.cc
 @@ -356,13 +356,13 @@
@@ -8666,10 +8666,10 @@ index d042bb5893..11dca6648e 100644
  #endif  // BUILDFLAG(IS_LINUX)
  
 diff --git a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
-index 18ede1fa9f..d442a9f868 100644
+index ca3299c7eb..5102641774 100644
 --- a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
 +++ b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
-@@ -615,7 +615,7 @@ GenerateBlockPaths(bool should_normalize_file_path) {
+@@ -616,7 +616,7 @@ GenerateBlockPaths(bool should_normalize_file_path) {
            FILE_PATH_LITERAL("Library/Mobile Documents/com~apple~CloudDocs"),
            BlockType::kDontBlockChildren),
  #endif
@@ -8756,7 +8756,7 @@ index c53238661c..60c7b72ee1 100644
  // called, the decision to show the dialog or not will be made by Chrome based
  // on a number of factors (such as install type, whether it's a Chrome-branded
 diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
-index ccecbadcfe..384a704af4 100644
+index c12456e51a..44ebe344df 100644
 --- a/chrome/browser/flag_descriptions.h
 +++ b/chrome/browser/flag_descriptions.h
 @@ -8753,6 +8753,20 @@ inline constexpr char kAntivirusTelemetryForDownloadsDescription[] =
@@ -8873,7 +8873,7 @@ index cb7ba68708..d8ebf8084f 100644
  #elif BUILDFLAG(IS_CHROMEOS)
    return mojom::Platform::kChromeOS;
 diff --git a/chrome/browser/glic/public/features.cc b/chrome/browser/glic/public/features.cc
-index 6f58411380..c12b651d3c 100644
+index c173f67015..0dd7c3fac8 100644
 --- a/chrome/browser/glic/public/features.cc
 +++ b/chrome/browser/glic/public/features.cc
 @@ -90,7 +90,7 @@ BASE_FEATURE(kGlicCreateTabAdjacent, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -11536,10 +11536,10 @@ index 4624ffb7a5..c66d3570d7 100644
  // groups through the settings. The primary account must be set (this crashes
  // otherwise).
 diff --git a/chrome/browser/speech/chrome_speech_recognition_service.cc b/chrome/browser/speech/chrome_speech_recognition_service.cc
-index 7405058aad..ddfba87552 100644
+index 418e621478..72e35473cf 100644
 --- a/chrome/browser/speech/chrome_speech_recognition_service.cc
 +++ b/chrome/browser/speech/chrome_speech_recognition_service.cc
-@@ -303,7 +303,7 @@ void ChromeSpeechRecognitionService::LaunchIfNotRunning() {
+@@ -351,7 +351,7 @@ void ChromeSpeechRecognitionService::LaunchIfNotRunning(
  
    content::ServiceProcessHost::Options options;
    options.WithDisplayName(IDS_UTILITY_PROCESS_SPEECH_RECOGNITION_SERVICE_NAME);
@@ -12169,13 +12169,13 @@ index f074c958b0..5f1f77c959 100644
  #endif
  #if !BUILDFLAG(IS_MAC) && !BUILDFLAG(IS_CHROMEOS) && !BUILDFLAG(IS_ANDROID)
 diff --git a/chrome/browser/ui/actions/chrome_action_id.h b/chrome/browser/ui/actions/chrome_action_id.h
-index 4bcf8e9afd..9175eddca4 100644
+index c7749dcf88..10a6f3036d 100644
 --- a/chrome/browser/ui/actions/chrome_action_id.h
 +++ b/chrome/browser/ui/actions/chrome_action_id.h
-@@ -295,7 +295,7 @@
-   E(kActionVisitDesktopOfLruUser3, IDC_VISIT_DESKTOP_OF_LRU_USER_3) \
+@@ -298,7 +298,7 @@
    E(kActionVisitDesktopOfLruUser4, IDC_VISIT_DESKTOP_OF_LRU_USER_4) \
-   E(kActionVisitDesktopOfLruUser5, IDC_VISIT_DESKTOP_OF_LRU_USER_5)
+   E(kActionVisitDesktopOfLruUser5, IDC_VISIT_DESKTOP_OF_LRU_USER_5) \
+   E(kActionMoveToDesksSubmenu)
 -#elif BUILDFLAG(IS_LINUX)
 +#elif BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
  #define CHROME_PLATFORM_SPECIFIC_ACTION_IDS \
@@ -12279,10 +12279,10 @@ index 8121f9b9bc..db3622834c 100644
        scoped_observation_{this};
  #endif  // BUILDFLAG(IS_LINUX)
 diff --git a/chrome/browser/ui/browser_actions.cc b/chrome/browser/ui/browser_actions.cc
-index d716fe0590..0a6c303eeb 100644
+index 698d5841da..12be4c717c 100644
 --- a/chrome/browser/ui/browser_actions.cc
 +++ b/chrome/browser/ui/browser_actions.cc
-@@ -263,7 +263,7 @@
+@@ -268,7 +268,7 @@
  #include "chrome/browser/ui/views/download/bubble/download_toolbar_ui_controller.h"
  #endif
  
@@ -12291,7 +12291,7 @@ index d716fe0590..0a6c303eeb 100644
  #include "chrome/browser/enterprise/util/managed_browser_utils.h"
  #include "chrome/common/pref_names.h"
  #include "components/prefs/pref_service.h"
-@@ -2824,7 +2824,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -2829,7 +2829,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            .Build());
  #endif  // BUILDFLAG(IS_CHROMEOS)
  
@@ -12300,7 +12300,7 @@ index d716fe0590..0a6c303eeb 100644
    root_action_item_->AddChild(
        actions::ActionItem::Builder(
            base::BindRepeating(
-@@ -2982,7 +2982,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -2987,7 +2987,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            .SetAccelerator(GetAcceleratorForCommandId(IDC_EXIT))
            .Build());
  
@@ -12309,7 +12309,7 @@ index d716fe0590..0a6c303eeb 100644
    root_action_item_->AddChild(
        actions::ActionItem::Builder(
            base::BindRepeating(
-@@ -3939,7 +3939,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3944,7 +3944,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
                  base::RecordAction(base::UserMetricsAction("CreateShortcut"));
@@ -12318,7 +12318,7 @@ index d716fe0590..0a6c303eeb 100644
                  chrome::CreateDesktopShortcutForActiveWebContents(bwi);
  #else
                  web_app::CreateWebAppFromCurrentWebContents(
-@@ -4893,7 +4893,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -4950,7 +4950,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            IDS_CHROME_ENTERPRISE_RELEASE_NOTES,
            IDS_CHROME_ENTERPRISE_RELEASE_NOTES, omnibox::kChromeProductIcon,
            /*is_pinnable=*/false)
@@ -12327,7 +12327,7 @@ index d716fe0590..0a6c303eeb 100644
            .SetVisible(
                enterprise_util::IsBrowserManaged(profile) &&
                base::FeatureList::IsEnabled(features::kEnterpriseReleaseNotes))
-@@ -4920,7 +4920,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -4977,7 +4977,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            .SetVisible(false)
            .Build());
  
@@ -12336,7 +12336,7 @@ index d716fe0590..0a6c303eeb 100644
    // Required so IDC_SCHEDULED_RESTART_DIALOG is supported when browser
    // commands are routed through actions.
    root_action_item_->AddChild(
-@@ -5041,7 +5041,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -5098,7 +5098,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
  #endif
  
  #if BUILDFLAG(GOOGLE_CHROME_BRANDING) && \
@@ -13630,7 +13630,7 @@ index 2e0b135ddd..f58a0a107a 100644
  // flag on BrowserInitState when deciding whether to restore a session for a
  // newly opened browser window.
 diff --git a/chrome/browser/ui/views/app_menu/action_app_menu_manager.cc b/chrome/browser/ui/views/app_menu/action_app_menu_manager.cc
-index 78880464bb..28d17c2163 100644
+index 55ea8afb22..9379eb270f 100644
 --- a/chrome/browser/ui/views/app_menu/action_app_menu_manager.cc
 +++ b/chrome/browser/ui/views/app_menu/action_app_menu_manager.cc
 @@ -40,7 +40,7 @@
@@ -13642,7 +13642,7 @@ index 78880464bb..28d17c2163 100644
  #include "chrome/browser/global_features.h"
  #include "chrome/browser/lifetime/scheduled_restart_manager.h"
  #endif
-@@ -552,7 +552,7 @@ void ActionAppMenuManager::AddNotificationActions(actions::ActionItem* root) {
+@@ -567,7 +567,7 @@ void ActionAppMenuManager::AddNotificationActions(actions::ActionItem* root) {
                  kActionUpgradeDialog,
                  {.minor_text =
                       AppMenuModel::GetUpgradeDialogSubstringText()})) {
@@ -14778,7 +14778,7 @@ index 7f404c6864..afaed8ea69 100644
      media_button = std::make_unique<MediaToolbarButtonView>(
          browser_view_, std::make_unique<MediaToolbarButtonContextualMenu>(
 diff --git a/chrome/browser/ui/views/toolbar/webui_toolbar_web_view.cc b/chrome/browser/ui/views/toolbar/webui_toolbar_web_view.cc
-index a193299c23..c271c1921d 100644
+index b76708a231..d2e44e5a2d 100644
 --- a/chrome/browser/ui/views/toolbar/webui_toolbar_web_view.cc
 +++ b/chrome/browser/ui/views/toolbar/webui_toolbar_web_view.cc
 @@ -566,7 +566,7 @@ void WebUIToolbarWebView::AddedToWidget() {
@@ -14799,7 +14799,7 @@ index a193299c23..c271c1921d 100644
    if (features::IsWebUIMediaButtonEnabled()) {
      return &media_control_;
    }
-@@ -1959,7 +1959,7 @@ gfx::Size WebUIToolbarWebView::ComputeLayout(
+@@ -1987,7 +1987,7 @@ gfx::Size WebUIToolbarWebView::ComputeLayout(
    button_count += features::IsWebUIAppMenuButtonEnabled();
    button_count +=
        features::IsWebUIGlicButtonEnabled() && glic_control_.IsVisible();
@@ -15923,10 +15923,10 @@ index f8bf8b96df..0717f3d98e 100644
  #endif
    PrefChangeRegistrar pref_change_registrar_;
 diff --git a/chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler.cc b/chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler.cc
-index 3f95637242..eaff2a2d73 100644
+index 215186d6f0..85a211bc4f 100644
 --- a/chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler.cc
 +++ b/chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler.cc
-@@ -192,7 +192,7 @@ constexpr int PDF_LOAD_DELAY_MS = 1000;
+@@ -196,7 +196,7 @@ constexpr int PDF_LOAD_DELAY_MS = 1000;
  // Prefix definition for logging.
  constexpr char kReadAnythingPrefix[] = "Read Anything";
  
@@ -15935,7 +15935,7 @@ index 3f95637242..eaff2a2d73 100644
  // chrome://whats-new renders its content in a single https://www.google.com
  // child frame (see the frame-src CSP in WhatsNewUI). Reading mode distills that
  // frame directly.
-@@ -331,7 +331,7 @@ bool IsSameOriginSubframe(content::RenderFrameHost* rfh,
+@@ -335,7 +335,7 @@ bool IsSameOriginSubframe(content::RenderFrameHost* rfh,
  // chrome://whats-new only exists on Windows, Mac and Linux.
  bool IsWhatsNewEmbeddedContentFrame(content::RenderFrameHost* rfh,
                                      content::RenderFrameHost* main_frame) {
@@ -20399,7 +20399,7 @@ index 977e9241ce..a3570bb6ee 100644
    // a following policy fetch request is failed because we can't verified
    // signature. Delete the policy key so that we can get it again with next
 diff --git a/components/policy/core/common/cloud/cloud_policy_util.cc b/components/policy/core/common/cloud/cloud_policy_util.cc
-index 1fb1b09ff3..9c9f858f8f 100644
+index 8cbeb56d67..28b1750c58 100644
 --- a/components/policy/core/common/cloud/cloud_policy_util.cc
 +++ b/components/policy/core/common/cloud/cloud_policy_util.cc
 @@ -24,7 +24,7 @@
@@ -21815,7 +21815,7 @@ index 7ccd81824c..6d5a768f4f 100644
        // to do it manually.
        anchor->GetWidget()->Activate();
 diff --git a/components/variations/service/variations_service.cc b/components/variations/service/variations_service.cc
-index a54b220c27..916aceaa15 100644
+index a0dbba7cc3..48c9c378ea 100644
 --- a/components/variations/service/variations_service.cc
 +++ b/components/variations/service/variations_service.cc
 @@ -158,7 +158,7 @@ std::string GetPlatformString() {
@@ -26199,7 +26199,7 @@ index 477f6ebef5..980a36fc3e 100644
        auto* vulkan_implementation =
            context_state_->vk_context_provider()->GetVulkanImplementation();
 diff --git a/gpu/command_buffer/service/shared_image/compound_image_backing.cc b/gpu/command_buffer/service/shared_image/compound_image_backing.cc
-index 688d966e97..e66237cc77 100644
+index 1aef067745..b47a72ed74 100644
 --- a/gpu/command_buffer/service/shared_image/compound_image_backing.cc
 +++ b/gpu/command_buffer/service/shared_image/compound_image_backing.cc
 @@ -66,7 +66,7 @@ gfx::GpuMemoryBufferType GetNativeBufferType() {
@@ -26272,10 +26272,10 @@ index 635a47c62a..b478d78844 100644
        SHARED_IMAGE_USAGE_WEBGPU_SWAP_CHAIN_TEXTURE |
        SHARED_IMAGE_USAGE_WEBGPU_STORAGE_TEXTURE |
 diff --git a/gpu/command_buffer/service/shared_image/ozone_image_backing.cc b/gpu/command_buffer/service/shared_image/ozone_image_backing.cc
-index 6855b869a5..9d5ecb8b46 100644
+index 5570552e62..dea2b873c6 100644
 --- a/gpu/command_buffer/service/shared_image/ozone_image_backing.cc
 +++ b/gpu/command_buffer/service/shared_image/ozone_image_backing.cc
-@@ -500,7 +500,7 @@ std::unique_ptr<VulkanImageRepresentation> OzoneImageBacking::ProduceVulkan(
+@@ -502,7 +502,7 @@ std::unique_ptr<VulkanImageRepresentation> OzoneImageBacking::ProduceVulkan(
      native_pixmap_handle.planes[1].offset = image_size.GetArea();
      native_pixmap_handle.planes[1].size = image_size.GetArea() / 2;
  
@@ -26338,10 +26338,10 @@ index c0a26a4382..60d2f49e4d 100644
  #elif BUILDFLAG(IS_WIN)
    return gl::DirectCompositionTextureSupported();
 diff --git a/gpu/command_buffer/service/shared_image/wrapped_sk_image_backing.cc b/gpu/command_buffer/service/shared_image/wrapped_sk_image_backing.cc
-index 8e63425619..89e3c40ac4 100644
+index e1b53d03de..482918185b 100644
 --- a/gpu/command_buffer/service/shared_image/wrapped_sk_image_backing.cc
 +++ b/gpu/command_buffer/service/shared_image/wrapped_sk_image_backing.cc
-@@ -246,7 +246,7 @@ bool WrappedSkImageBacking::Initialize(const std::string& debug_label) {
+@@ -251,7 +251,7 @@ bool WrappedSkImageBacking::Initialize(const std::string& debug_label) {
  
      constexpr GrRenderable is_renderable = GrRenderable::kYes;
      constexpr GrProtected is_protected = GrProtected::kNo;
@@ -37032,7 +37032,7 @@ index ebc6e1788b..ada3c68e54 100644
      ]
    }
 diff --git a/services/network/network_context.cc b/services/network/network_context.cc
-index 68d93ae1a6..ac2deef079 100644
+index 7fec06b358..29d51f33d0 100644
 --- a/services/network/network_context.cc
 +++ b/services/network/network_context.cc
 @@ -679,7 +679,7 @@ NetworkContext::NetworkContextHttpAuthPreferences::
@@ -38774,10 +38774,10 @@ index 83f427c5ec..a0efa5883b 100644
  #elif BUILDFLAG(IS_IOS)
    return "iPhone";
 diff --git a/third_party/blink/renderer/core/exported/web_view_impl.cc b/third_party/blink/renderer/core/exported/web_view_impl.cc
-index 5aca41e3ac..4b294c267a 100644
+index 9dc9609f44..bee1883cc2 100644
 --- a/third_party/blink/renderer/core/exported/web_view_impl.cc
 +++ b/third_party/blink/renderer/core/exported/web_view_impl.cc
-@@ -197,7 +197,7 @@
+@@ -199,7 +199,7 @@
  #include "ui/gfx/geometry/skia_conversions.h"
  
  #if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || \
@@ -38786,7 +38786,7 @@ index 5aca41e3ac..4b294c267a 100644
  #include "ui/native_theme/native_theme.h"
  #endif
  
-@@ -403,7 +403,7 @@ void RecordPrerenderActivationSignalDelay(const String& metric_suffix) {
+@@ -405,7 +405,7 @@ void RecordPrerenderActivationSignalDelay(const String& metric_suffix) {
  #if !BUILDFLAG(IS_MAC) && !BUILDFLAG(IS_WIN)
  SkFontHinting RendererPreferencesToSkiaHinting(
      const blink::RendererPreferences& prefs) {
@@ -38795,7 +38795,7 @@ index 5aca41e3ac..4b294c267a 100644
    if (!prefs.should_antialias_text) {
      // When anti-aliasing is off, GTK maps all non-zero hinting settings to
      // 'Normal' hinting so we do the same. Otherwise, folks who have 'Slight'
-@@ -463,7 +463,7 @@ void MaybePreloadSystemFonts(Page* page) {
+@@ -465,7 +465,7 @@ void MaybePreloadSystemFonts(Page* page) {
  }
  
  #if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || \
@@ -38804,7 +38804,7 @@ index 5aca41e3ac..4b294c267a 100644
  void UpdateUseOverlayScrollbar(bool use_overlay_scrollbar) {
    ui::NativeTheme::GetInstanceForWeb()->set_use_overlay_scrollbar(
        use_overlay_scrollbar);
-@@ -3719,7 +3719,7 @@ void WebViewImpl::UpdateFontRenderingFromRendererPrefs() {
+@@ -3787,7 +3787,7 @@ void WebViewImpl::UpdateFontRenderingFromRendererPrefs() {
        gfx::FontRenderParams::SUBPIXEL_RENDERING_NONE);
    WebFontRenderStyle::SetSubpixelPositioning(
        renderer_preferences_.use_subpixel_positioning);
@@ -38813,7 +38813,7 @@ index 5aca41e3ac..4b294c267a 100644
    if (!renderer_preferences_.system_font_family_name.empty()) {
      WebFontRenderStyle::SetSystemFontFamily(blink::WebString::FromUtf8(
          renderer_preferences_.system_font_family_name));
-@@ -3863,7 +3863,7 @@ void WebViewImpl::UpdateRendererPreferences(
+@@ -3931,7 +3931,7 @@ void WebViewImpl::UpdateRendererPreferences(
        renderer_preferences_.selection_clipboard_buffer_available);
  #endif  // BUILDFLAG(IS_OZONE)
  
@@ -38822,7 +38822,7 @@ index 5aca41e3ac..4b294c267a 100644
    GetSettings()->SetMiddleClickPasteAllowed(
        renderer_preferences_.middle_click_paste_allowed);
  #endif  // BUILDFLAG(IS_LINUX)
-@@ -3872,7 +3872,7 @@ void WebViewImpl::UpdateRendererPreferences(
+@@ -3940,7 +3940,7 @@ void WebViewImpl::UpdateRendererPreferences(
        renderer_preferences_.explicitly_allowed_network_ports);
  
  #if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || \
@@ -38854,7 +38854,7 @@ index cd4489cc6d..0fe59a9374 100644
  TEST_F(CompositedSelectionBoundsTest, Input) {
    web_view_helper_.GetWebView()->GetSettings()->SetDefaultFontSize(16);
 diff --git a/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc b/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc
-index e2a22f203b..14700e466a 100644
+index 5561714dc8..becee7eb57 100644
 --- a/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc
 +++ b/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc
 @@ -46,7 +46,7 @@ constexpr base::TimeDelta kEncodeRowSlackBeforeDeadline =
@@ -39399,7 +39399,7 @@ index d96940b08f..a7852a9880 100644
  #else
    return false;
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 5730001e65..f1f942cc30 100644
+index b35b51bdfb..97b411eef4 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 @@ -504,7 +504,7 @@
@@ -39483,7 +39483,7 @@ index 5730001e65..f1f942cc30 100644
        origin_trial_allows_third_party: true,
      },
      {
-@@ -7096,7 +7096,7 @@
+@@ -7126,7 +7126,7 @@
        name: "UnrestrictedSharedArrayBuffer",
        base_feature: "none",
        origin_trial_feature_name: "UnrestrictedSharedArrayBuffer",
@@ -39492,7 +39492,7 @@ index 5730001e65..f1f942cc30 100644
      },
      // Enables using policy-controlled feature "usb-unrestricted" to allow
      // isolated context to access protected USB interface classes and to
-@@ -7342,7 +7342,7 @@
+@@ -7372,7 +7372,7 @@
      {
        name: "WebAppScopeExtensions",
        origin_trial_feature_name: "WebAppScopeExtensions",
@@ -40540,32 +40540,161 @@ index a3eea3b5d6..f532773616 100644
    FilePath path = FilePath::FromUTF8Unsafe(parent_dir_);
    FileErrorOr<base::File> result = filesystem_->OpenFile(
        path, base::File::FLAG_OPEN | base::File::FLAG_READ);
+diff --git a/third_party/libaom/libaom_srcs.gni b/third_party/libaom/libaom_srcs.gni
+index aa5d5e0d7a..af94407421 100644
+--- a/third_party/libaom/libaom_srcs.gni
++++ b/third_party/libaom/libaom_srcs.gni
+@@ -211,6 +211,7 @@ aom_av1_encoder_intrin_sse2 = [
+   "//third_party/libaom/source/libaom/av1/encoder/x86/av1_quantize_sse2.c",
+   "//third_party/libaom/source/libaom/av1/encoder/x86/encodetxb_sse2.c",
+   "//third_party/libaom/source/libaom/av1/encoder/x86/error_intrin_sse2.c",
++  "//third_party/libaom/source/libaom/av1/encoder/x86/intra_mode_search_sse2.c",
+   "//third_party/libaom/source/libaom/av1/encoder/x86/model_rd_sse2.c",
+   "//third_party/libaom/source/libaom/av1/encoder/x86/reconinter_enc_sse2.c",
+   "//third_party/libaom/source/libaom/av1/encoder/x86/wedge_utils_sse2.c",
+@@ -366,8 +367,6 @@ aom_av1_encoder_sources = [
+   "//third_party/libaom/source/libaom/third_party/fastfeat/fast.h",
+   "//third_party/libaom/source/libaom/third_party/fastfeat/fast_9.c",
+   "//third_party/libaom/source/libaom/third_party/fastfeat/nonmax.c",
+-  "//third_party/libaom/source/libaom/third_party/vector/vector.c",
+-  "//third_party/libaom/source/libaom/third_party/vector/vector.h",
+ ]
+ 
+ aom_av1_rc_sources = [
 diff --git a/third_party/libaom/source/config/linux/arm64-cpu-detect/config/av1_rtcd.h b/third_party/libaom/source/config/linux/arm64-cpu-detect/config/av1_rtcd.h
-index 4687c07454..fc1915816a 100644
+index 4687c07454..fb1538b399 100644
 --- a/third_party/libaom/source/config/linux/arm64-cpu-detect/config/av1_rtcd.h
 +++ b/third_party/libaom/source/config/linux/arm64-cpu-detect/config/av1_rtcd.h
-@@ -201,8 +201,10 @@ RTCD_EXTERN void (*av1_dist_wtd_convolve_x)(const uint8_t *src, int src_stride,
+@@ -119,6 +119,9 @@ int64_t av1_block_error_lp_neon(const int16_t *coeff, const int16_t *dqcoeff, in
+ int64_t av1_block_error_lp_sve(const int16_t *coeff, const int16_t *dqcoeff, intptr_t block_size);
+ RTCD_EXTERN int64_t (*av1_block_error_lp)(const int16_t *coeff, const int16_t *dqcoeff, intptr_t block_size);
  
- void av1_dist_wtd_convolve_y_c(const uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, int w, int h, const InterpFilterParams *filter_params_y, const int subpel_y_qn, ConvolveParams *conv_params);
- void av1_dist_wtd_convolve_y_neon(const uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, int w, int h, const InterpFilterParams *filter_params_y, const int subpel_y_qn, ConvolveParams *conv_params);
-+#if (VERSION_PACKED > 199937)
- void av1_dist_wtd_convolve_y_neon_dotprod(const uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, int w, int h, const InterpFilterParams *filter_params_y, const int subpel_y_qn, ConvolveParams *conv_params);
- void av1_dist_wtd_convolve_y_neon_i8mm(const uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, int w, int h, const InterpFilterParams *filter_params_y, const int subpel_y_qn, ConvolveParams *conv_params);
-+#endif
- RTCD_EXTERN void (*av1_dist_wtd_convolve_y)(const uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, int w, int h, const InterpFilterParams *filter_params_y, const int subpel_y_qn, ConvolveParams *conv_params);
++int64_t av1_block_error_qm_c(const tran_low_t *coeff, const tran_low_t *dqcoeff, intptr_t block_size, const qm_val_t *qmatrix, const int16_t *scan, int64_t *ssz, int bd);
++#define av1_block_error_qm av1_block_error_qm_c
++
+ void av1_build_compound_diffwtd_mask_c(uint8_t *mask, DIFFWTD_MASK_TYPE mask_type, const uint8_t *src0, int src0_stride, const uint8_t *src1, int src1_stride, int h, int w);
+ void av1_build_compound_diffwtd_mask_neon(uint8_t *mask, DIFFWTD_MASK_TYPE mask_type, const uint8_t *src0, int src0_stride, const uint8_t *src1, int src1_stride, int h, int w);
+ #define av1_build_compound_diffwtd_mask av1_build_compound_diffwtd_mask_neon
+@@ -142,6 +145,10 @@ void av1_calc_indices_dim2_c(const int16_t *data, const int16_t *centroids, uint
+ void av1_calc_indices_dim2_neon(const int16_t *data, const int16_t *centroids, uint8_t *indices, int64_t *total_dist, int n, int k);
+ #define av1_calc_indices_dim2 av1_calc_indices_dim2_neon
  
- void av1_dr_prediction_z1_c(uint8_t *dst, ptrdiff_t stride, int bw, int bh, const uint8_t *above, const uint8_t *left, int upsample_above, int dx, int dy);
-@@ -541,8 +543,10 @@ static void setup_rtcd_internal(void)
-     if (flags & HAS_NEON_DOTPROD) av1_dist_wtd_convolve_x = av1_dist_wtd_convolve_x_neon_dotprod;
-     if (flags & HAS_NEON_I8MM) av1_dist_wtd_convolve_x = av1_dist_wtd_convolve_x_neon_i8mm;
-     av1_dist_wtd_convolve_y = av1_dist_wtd_convolve_y_neon;
-+#if (VERSION_PACKED > 199937)
-     if (flags & HAS_NEON_DOTPROD) av1_dist_wtd_convolve_y = av1_dist_wtd_convolve_y_neon_dotprod;
-     if (flags & HAS_NEON_I8MM) av1_dist_wtd_convolve_y = av1_dist_wtd_convolve_y_neon_i8mm;
-+#endif
-     av1_filter_intra_predictor = av1_filter_intra_predictor_neon;
-     if (flags & HAS_NEON_I8MM) av1_filter_intra_predictor = av1_filter_intra_predictor_neon_i8mm;
-     av1_get_crc32c_value = av1_get_crc32c_value_c;
++void av1_combine_block_hashes_c(void *crc_calculator, const uint32_t *top, const uint32_t *bottom, uint32_t *dst, int width, int sub_size);
++void av1_combine_block_hashes_arm_crc32(void *crc_calculator, const uint32_t *top, const uint32_t *bottom, uint32_t *dst, int width, int sub_size);
++RTCD_EXTERN void (*av1_combine_block_hashes)(void *crc_calculator, const uint32_t *top, const uint32_t *bottom, uint32_t *dst, int width, int sub_size);
++
+ void av1_convolve_2d_scale_c(const uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, int w, int h, const InterpFilterParams *filter_params_x, const InterpFilterParams *filter_params_y, const int subpel_x_qn, const int x_step_qn, const int subpel_y_qn, const int y_step_qn, ConvolveParams *conv_params);
+ void av1_convolve_2d_scale_neon(const uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, int w, int h, const InterpFilterParams *filter_params_x, const InterpFilterParams *filter_params_y, const int subpel_x_qn, const int x_step_qn, const int subpel_y_qn, const int y_step_qn, ConvolveParams *conv_params);
+ void av1_convolve_2d_scale_neon_dotprod(const uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, int w, int h, const InterpFilterParams *filter_params_x, const InterpFilterParams *filter_params_y, const int subpel_x_qn, const int x_step_qn, const int subpel_y_qn, const int y_step_qn, ConvolveParams *conv_params);
+@@ -293,6 +300,9 @@ uint32_t av1_get_crc32c_value_c(void *crc_calculator, const uint8_t *p, size_t l
+ uint32_t av1_get_crc32c_value_arm_crc32(void *crc_calculator, const uint8_t *p, size_t length);
+ RTCD_EXTERN uint32_t (*av1_get_crc32c_value)(void *crc_calculator, const uint8_t *p, size_t length);
+ 
++void av1_get_energy_distribution_finer_c(const int16_t *diff, int stride, int bw, int bh, float *hordist, float *verdist);
++#define av1_get_energy_distribution_finer av1_get_energy_distribution_finer_c
++
+ void av1_get_horver_correlation_full_c(const int16_t *diff, int stride, int w, int h, float *hcorr, float *vcorr);
+ void av1_get_horver_correlation_full_neon(const int16_t *diff, int stride, int w, int h, float *hcorr, float *vcorr);
+ #define av1_get_horver_correlation_full av1_get_horver_correlation_full_neon
+@@ -393,10 +403,16 @@ void av1_inv_txfm_add_c(const tran_low_t *dqcoeff, uint8_t *dst, int stride, con
+ void av1_inv_txfm_add_neon(const tran_low_t *dqcoeff, uint8_t *dst, int stride, const TxfmParam *txfm_param);
+ #define av1_inv_txfm_add av1_inv_txfm_add_neon
+ 
++void av1_lowbd_compute_gradient_info_sb_c(struct macroblock *const x, BLOCK_SIZE sb_size, PLANE_TYPE plane);
++#define av1_lowbd_compute_gradient_info_sb av1_lowbd_compute_gradient_info_sb_c
++
+ void av1_lowbd_fwd_txfm_c(const int16_t *src_diff, tran_low_t *coeff, int diff_stride, TxfmParam *txfm_param);
+ void av1_lowbd_fwd_txfm_neon(const int16_t *src_diff, tran_low_t *coeff, int diff_stride, TxfmParam *txfm_param);
+ #define av1_lowbd_fwd_txfm av1_lowbd_fwd_txfm_neon
+ 
++void av1_lowbd_generate_hog_c(const uint8_t *src, int stride, int rows, int cols, float *hist);
++#define av1_lowbd_generate_hog av1_lowbd_generate_hog_c
++
+ void av1_nn_fast_softmax_16_c(const float *input_nodes, float *output);
+ #define av1_nn_fast_softmax_16 av1_nn_fast_softmax_16_c
+ 
+@@ -407,6 +423,9 @@ void av1_nn_predict_neon(const float *input_nodes, const NN_CONFIG *const nn_con
+ void av1_quantize_b_c(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *zbin_ptr, const int16_t *round_ptr, const int16_t *quant_ptr, const int16_t *quant_shift_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan, const qm_val_t * qm_ptr, const qm_val_t * iqm_ptr, int log_scale);
+ #define av1_quantize_b av1_quantize_b_c
+ 
++void av1_quantize_b_qm_c(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *zbin_ptr, const int16_t *round_ptr, const int16_t *quant_ptr, const int16_t *quant_shift_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan, const qm_val_t *qm_ptr, const qm_val_t *iqm_ptr, int log_scale);
++#define av1_quantize_b_qm av1_quantize_b_qm_c
++
+ void av1_quantize_fp_c(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *zbin_ptr, const int16_t *round_ptr, const int16_t *quant_ptr, const int16_t *quant_shift_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan);
+ void av1_quantize_fp_neon(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *zbin_ptr, const int16_t *round_ptr, const int16_t *quant_ptr, const int16_t *quant_shift_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan);
+ #define av1_quantize_fp av1_quantize_fp_neon
+@@ -419,6 +438,9 @@ void av1_quantize_fp_64x64_c(const tran_low_t *coeff_ptr, intptr_t n_coeffs, con
+ void av1_quantize_fp_64x64_neon(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *zbin_ptr, const int16_t *round_ptr, const int16_t *quant_ptr, const int16_t *quant_shift_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan);
+ #define av1_quantize_fp_64x64 av1_quantize_fp_64x64_neon
+ 
++void av1_quantize_fp_qm_c(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *round_ptr, const int16_t *quant_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan, const qm_val_t *qm_ptr, const qm_val_t *iqm_ptr, int log_scale);
++#define av1_quantize_fp_qm av1_quantize_fp_qm_c
++
+ void av1_quantize_lp_c(const int16_t *coeff_ptr, intptr_t n_coeffs, const int16_t *round_ptr, const int16_t *quant_ptr, int16_t *qcoeff_ptr, int16_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan);
+ void av1_quantize_lp_neon(const int16_t *coeff_ptr, intptr_t n_coeffs, const int16_t *round_ptr, const int16_t *quant_ptr, int16_t *qcoeff_ptr, int16_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan);
+ #define av1_quantize_lp av1_quantize_lp_neon
+@@ -521,6 +543,8 @@ static void setup_rtcd_internal(void)
+     if (flags & HAS_SVE) av1_block_error = av1_block_error_sve;
+     av1_block_error_lp = av1_block_error_lp_neon;
+     if (flags & HAS_SVE) av1_block_error_lp = av1_block_error_lp_sve;
++    av1_combine_block_hashes = av1_combine_block_hashes_c;
++    if (flags & HAS_ARM_CRC32) av1_combine_block_hashes = av1_combine_block_hashes_arm_crc32;
+     av1_convolve_2d_scale = av1_convolve_2d_scale_neon;
+     if (flags & HAS_NEON_DOTPROD) av1_convolve_2d_scale = av1_convolve_2d_scale_neon_dotprod;
+     if (flags & HAS_NEON_I8MM) av1_convolve_2d_scale = av1_convolve_2d_scale_neon_i8mm;
+diff --git a/third_party/libaom/source/config/linux/x64/config/aom_config.asm b/third_party/libaom/source/config/linux/x64/config/aom_config.asm
+index 444cfa0a49..7893244748 100644
+--- a/third_party/libaom/source/config/linux/x64/config/aom_config.asm
++++ b/third_party/libaom/source/config/linux/x64/config/aom_config.asm
+@@ -2,6 +2,7 @@
+ %define AOM_ARCH_ARM 0
+ %define AOM_ARCH_PPC 0
+ %define AOM_ARCH_RISCV 0
++%define AOM_ARCH_WASM 0
+ %define AOM_ARCH_X86 0
+ %define AOM_ARCH_X86_64 1
+ %define CONFIG_ACCOUNTING 0
+@@ -75,6 +76,7 @@
+ %define HAVE_PTHREAD_H 1
+ %define HAVE_PTHREAD_SETNAME_NP 1
+ %define HAVE_RVV 0
++%define HAVE_SIMD128 0
+ %define HAVE_SSE 1
+ %define HAVE_SSE2 1
+ %define HAVE_SSE3 1
+@@ -86,4 +88,5 @@
+ %define HAVE_UNISTD_H 1
+ %define HAVE_VSX 0
+ %define HAVE_WXWIDGETS 0
++%define HAVE_X86_ASM 1
+ %define STATIC_LINK_JXL 0
+diff --git a/third_party/libaom/source/config/linux/x64/config/aom_config.h b/third_party/libaom/source/config/linux/x64/config/aom_config.h
+index f06cead041..b2fd4349b1 100644
+--- a/third_party/libaom/source/config/linux/x64/config/aom_config.h
++++ b/third_party/libaom/source/config/linux/x64/config/aom_config.h
+@@ -14,6 +14,7 @@
+ #define AOM_ARCH_ARM 0
+ #define AOM_ARCH_PPC 0
+ #define AOM_ARCH_RISCV 0
++#define AOM_ARCH_WASM 0
+ #define AOM_ARCH_X86 0
+ #define AOM_ARCH_X86_64 1
+ #define CONFIG_ACCOUNTING 0
+@@ -88,6 +89,7 @@
+ #define HAVE_PTHREAD_H 1
+ #define HAVE_PTHREAD_SETNAME_NP 1
+ #define HAVE_RVV 0
++#define HAVE_SIMD128 0
+ #define HAVE_SSE 1
+ #define HAVE_SSE2 1
+ #define HAVE_SSE3 1
+@@ -99,5 +101,6 @@
+ #define HAVE_UNISTD_H 1
+ #define HAVE_VSX 0
+ #define HAVE_WXWIDGETS 0
++#define HAVE_X86_ASM 1
+ #define STATIC_LINK_JXL 0
+ #endif  // AOM_CONFIG_H_
 diff --git a/third_party/libaom/source/config/linux/x64/config/aom_dsp_rtcd.h b/third_party/libaom/source/config/linux/x64/config/aom_dsp_rtcd.h
 index 20db1a3bab..b513ef33d4 100644
 --- a/third_party/libaom/source/config/linux/x64/config/aom_dsp_rtcd.h
@@ -40589,27 +40718,128 @@ index 20db1a3bab..b513ef33d4 100644
      if (flags & HAS_AVX2) aom_comp_avg_pred = aom_comp_avg_pred_avx2;
      aom_comp_mask_pred = aom_comp_mask_pred_c;
 diff --git a/third_party/libaom/source/config/linux/x64/config/av1_rtcd.h b/third_party/libaom/source/config/linux/x64/config/av1_rtcd.h
-index eab177ba24..af2eadf7cd 100644
+index eab177ba24..1266ddbcab 100644
 --- a/third_party/libaom/source/config/linux/x64/config/av1_rtcd.h
 +++ b/third_party/libaom/source/config/linux/x64/config/av1_rtcd.h
-@@ -129,8 +129,6 @@ void av1_build_compound_diffwtd_mask_d16_avx2(uint8_t *mask, DIFFWTD_MASK_TYPE m
- RTCD_EXTERN void (*av1_build_compound_diffwtd_mask_d16)(uint8_t *mask, DIFFWTD_MASK_TYPE mask_type, const CONV_BUF_TYPE *src0, int src0_stride, const CONV_BUF_TYPE *src1, int src1_stride, int h, int w, ConvolveParams *conv_params, int bd);
+@@ -118,6 +118,10 @@ int64_t av1_block_error_lp_sse2(const int16_t *coeff, const int16_t *dqcoeff, in
+ int64_t av1_block_error_lp_avx2(const int16_t *coeff, const int16_t *dqcoeff, intptr_t block_size);
+ RTCD_EXTERN int64_t (*av1_block_error_lp)(const int16_t *coeff, const int16_t *dqcoeff, intptr_t block_size);
  
- void av1_calc_centroids_dim1_c(const int16_t *data, int16_t *centroids, const uint8_t *indices, int n, int k);
--void av1_calc_centroids_dim1_sse2(const int16_t *data, int16_t *centroids, const uint8_t *indices, int n, int k);
--void av1_calc_centroids_dim1_avx2(const int16_t *data, int16_t *centroids, const uint8_t *indices, int n, int k);
- RTCD_EXTERN void (*av1_calc_centroids_dim1)(const int16_t *data, int16_t *centroids, const uint8_t *indices, int n, int k);
++int64_t av1_block_error_qm_c(const tran_low_t *coeff, const tran_low_t *dqcoeff, intptr_t block_size, const qm_val_t *qmatrix, const int16_t *scan, int64_t *ssz, int bd);
++int64_t av1_block_error_qm_avx2(const tran_low_t *coeff, const tran_low_t *dqcoeff, intptr_t block_size, const qm_val_t *qmatrix, const int16_t *scan, int64_t *ssz, int bd);
++RTCD_EXTERN int64_t (*av1_block_error_qm)(const tran_low_t *coeff, const tran_low_t *dqcoeff, intptr_t block_size, const qm_val_t *qmatrix, const int16_t *scan, int64_t *ssz, int bd);
++
+ void av1_build_compound_diffwtd_mask_c(uint8_t *mask, DIFFWTD_MASK_TYPE mask_type, const uint8_t *src0, int src0_stride, const uint8_t *src1, int src1_stride, int h, int w);
+ void av1_build_compound_diffwtd_mask_sse4_1(uint8_t *mask, DIFFWTD_MASK_TYPE mask_type, const uint8_t *src0, int src0_stride, const uint8_t *src1, int src1_stride, int h, int w);
+ void av1_build_compound_diffwtd_mask_avx2(uint8_t *mask, DIFFWTD_MASK_TYPE mask_type, const uint8_t *src0, int src0_stride, const uint8_t *src1, int src1_stride, int h, int w);
+@@ -146,6 +150,10 @@ void av1_calc_indices_dim2_sse2(const int16_t *data, const int16_t *centroids, u
+ void av1_calc_indices_dim2_avx2(const int16_t *data, const int16_t *centroids, uint8_t *indices, int64_t *total_dist, int n, int k);
+ RTCD_EXTERN void (*av1_calc_indices_dim2)(const int16_t *data, const int16_t *centroids, uint8_t *indices, int64_t *total_dist, int n, int k);
  
- void av1_calc_centroids_dim2_c(const int16_t *data, int16_t *centroids, const uint8_t *indices, int n, int k);
-@@ -535,8 +533,6 @@ static void setup_rtcd_internal(void)
-     av1_build_compound_diffwtd_mask_d16 = av1_build_compound_diffwtd_mask_d16_c;
-     if (flags & HAS_SSE4_1) av1_build_compound_diffwtd_mask_d16 = av1_build_compound_diffwtd_mask_d16_sse4_1;
-     if (flags & HAS_AVX2) av1_build_compound_diffwtd_mask_d16 = av1_build_compound_diffwtd_mask_d16_avx2;
--    av1_calc_centroids_dim1 = av1_calc_centroids_dim1_sse2;
--    if (flags & HAS_AVX2) av1_calc_centroids_dim1 = av1_calc_centroids_dim1_avx2;
-     av1_calc_indices_dim1 = av1_calc_indices_dim1_sse2;
++void av1_combine_block_hashes_c(void *crc_calculator, const uint32_t *top, const uint32_t *bottom, uint32_t *dst, int width, int sub_size);
++void av1_combine_block_hashes_sse4_2(void *crc_calculator, const uint32_t *top, const uint32_t *bottom, uint32_t *dst, int width, int sub_size);
++RTCD_EXTERN void (*av1_combine_block_hashes)(void *crc_calculator, const uint32_t *top, const uint32_t *bottom, uint32_t *dst, int width, int sub_size);
++
+ void av1_convolve_2d_scale_c(const uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, int w, int h, const InterpFilterParams *filter_params_x, const InterpFilterParams *filter_params_y, const int subpel_x_qn, const int x_step_qn, const int subpel_y_qn, const int y_step_qn, ConvolveParams *conv_params);
+ void av1_convolve_2d_scale_sse4_1(const uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, int w, int h, const InterpFilterParams *filter_params_x, const InterpFilterParams *filter_params_y, const int subpel_x_qn, const int x_step_qn, const int subpel_y_qn, const int y_step_qn, ConvolveParams *conv_params);
+ RTCD_EXTERN void (*av1_convolve_2d_scale)(const uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, int w, int h, const InterpFilterParams *filter_params_x, const InterpFilterParams *filter_params_y, const int subpel_x_qn, const int x_step_qn, const int subpel_y_qn, const int y_step_qn, ConvolveParams *conv_params);
+@@ -294,6 +302,10 @@ uint32_t av1_get_crc32c_value_c(void *crc_calculator, const uint8_t *p, size_t l
+ uint32_t av1_get_crc32c_value_sse4_2(void *crc_calculator, const uint8_t *p, size_t length);
+ RTCD_EXTERN uint32_t (*av1_get_crc32c_value)(void *crc_calculator, const uint8_t *p, size_t length);
+ 
++void av1_get_energy_distribution_finer_c(const int16_t *diff, int stride, int bw, int bh, float *hordist, float *verdist);
++void av1_get_energy_distribution_finer_avx2(const int16_t *diff, int stride, int bw, int bh, float *hordist, float *verdist);
++RTCD_EXTERN void (*av1_get_energy_distribution_finer)(const int16_t *diff, int stride, int bw, int bh, float *hordist, float *verdist);
++
+ void av1_get_horver_correlation_full_c(const int16_t *diff, int stride, int w, int h, float *hcorr, float *vcorr);
+ void av1_get_horver_correlation_full_sse4_1(const int16_t *diff, int stride, int w, int h, float *hcorr, float *vcorr);
+ void av1_get_horver_correlation_full_avx2(const int16_t *diff, int stride, int w, int h, float *hcorr, float *vcorr);
+@@ -383,11 +395,19 @@ void av1_inv_txfm_add_ssse3(const tran_low_t *dqcoeff, uint8_t *dst, int stride,
+ void av1_inv_txfm_add_avx2(const tran_low_t *dqcoeff, uint8_t *dst, int stride, const TxfmParam *txfm_param);
+ RTCD_EXTERN void (*av1_inv_txfm_add)(const tran_low_t *dqcoeff, uint8_t *dst, int stride, const TxfmParam *txfm_param);
+ 
++void av1_lowbd_compute_gradient_info_sb_c(struct macroblock *const x, BLOCK_SIZE sb_size, PLANE_TYPE plane);
++void av1_lowbd_compute_gradient_info_sb_sse2(struct macroblock *const x, BLOCK_SIZE sb_size, PLANE_TYPE plane);
++#define av1_lowbd_compute_gradient_info_sb av1_lowbd_compute_gradient_info_sb_sse2
++
+ void av1_lowbd_fwd_txfm_c(const int16_t *src_diff, tran_low_t *coeff, int diff_stride, TxfmParam *txfm_param);
+ void av1_lowbd_fwd_txfm_sse4_1(const int16_t *src_diff, tran_low_t *coeff, int diff_stride, TxfmParam *txfm_param);
+ void av1_lowbd_fwd_txfm_avx2(const int16_t *src_diff, tran_low_t *coeff, int diff_stride, TxfmParam *txfm_param);
+ RTCD_EXTERN void (*av1_lowbd_fwd_txfm)(const int16_t *src_diff, tran_low_t *coeff, int diff_stride, TxfmParam *txfm_param);
+ 
++void av1_lowbd_generate_hog_c(const uint8_t *src, int stride, int rows, int cols, float *hist);
++void av1_lowbd_generate_hog_sse2(const uint8_t *src, int stride, int rows, int cols, float *hist);
++#define av1_lowbd_generate_hog av1_lowbd_generate_hog_sse2
++
+ void av1_nn_fast_softmax_16_c(const float *input_nodes, float *output);
+ void av1_nn_fast_softmax_16_sse3(const float *input_nodes, float *output);
+ #define av1_nn_fast_softmax_16 av1_nn_fast_softmax_16_sse3
+@@ -400,6 +420,10 @@ RTCD_EXTERN void (*av1_nn_predict)(const float *input_nodes, const NN_CONFIG *co
+ void av1_quantize_b_c(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *zbin_ptr, const int16_t *round_ptr, const int16_t *quant_ptr, const int16_t *quant_shift_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan, const qm_val_t * qm_ptr, const qm_val_t * iqm_ptr, int log_scale);
+ #define av1_quantize_b av1_quantize_b_c
+ 
++void av1_quantize_b_qm_c(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *zbin_ptr, const int16_t *round_ptr, const int16_t *quant_ptr, const int16_t *quant_shift_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan, const qm_val_t *qm_ptr, const qm_val_t *iqm_ptr, int log_scale);
++void av1_quantize_b_qm_avx2(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *zbin_ptr, const int16_t *round_ptr, const int16_t *quant_ptr, const int16_t *quant_shift_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan, const qm_val_t *qm_ptr, const qm_val_t *iqm_ptr, int log_scale);
++RTCD_EXTERN void (*av1_quantize_b_qm)(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *zbin_ptr, const int16_t *round_ptr, const int16_t *quant_ptr, const int16_t *quant_shift_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan, const qm_val_t *qm_ptr, const qm_val_t *iqm_ptr, int log_scale);
++
+ void av1_quantize_fp_c(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *zbin_ptr, const int16_t *round_ptr, const int16_t *quant_ptr, const int16_t *quant_shift_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan);
+ void av1_quantize_fp_sse2(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *zbin_ptr, const int16_t *round_ptr, const int16_t *quant_ptr, const int16_t *quant_shift_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan);
+ void av1_quantize_fp_avx2(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *zbin_ptr, const int16_t *round_ptr, const int16_t *quant_ptr, const int16_t *quant_shift_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan);
+@@ -413,6 +437,10 @@ void av1_quantize_fp_64x64_c(const tran_low_t *coeff_ptr, intptr_t n_coeffs, con
+ void av1_quantize_fp_64x64_avx2(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *zbin_ptr, const int16_t *round_ptr, const int16_t *quant_ptr, const int16_t *quant_shift_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan);
+ RTCD_EXTERN void (*av1_quantize_fp_64x64)(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *zbin_ptr, const int16_t *round_ptr, const int16_t *quant_ptr, const int16_t *quant_shift_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan);
+ 
++void av1_quantize_fp_qm_c(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *round_ptr, const int16_t *quant_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan, const qm_val_t *qm_ptr, const qm_val_t *iqm_ptr, int log_scale);
++void av1_quantize_fp_qm_avx2(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *round_ptr, const int16_t *quant_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan, const qm_val_t *qm_ptr, const qm_val_t *iqm_ptr, int log_scale);
++RTCD_EXTERN void (*av1_quantize_fp_qm)(const tran_low_t *coeff_ptr, intptr_t n_coeffs, const int16_t *round_ptr, const int16_t *quant_ptr, tran_low_t *qcoeff_ptr, tran_low_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan, const qm_val_t *qm_ptr, const qm_val_t *iqm_ptr, int log_scale);
++
+ void av1_quantize_lp_c(const int16_t *coeff_ptr, intptr_t n_coeffs, const int16_t *round_ptr, const int16_t *quant_ptr, int16_t *qcoeff_ptr, int16_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan);
+ void av1_quantize_lp_sse2(const int16_t *coeff_ptr, intptr_t n_coeffs, const int16_t *round_ptr, const int16_t *quant_ptr, int16_t *qcoeff_ptr, int16_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan);
+ void av1_quantize_lp_avx2(const int16_t *coeff_ptr, intptr_t n_coeffs, const int16_t *round_ptr, const int16_t *quant_ptr, int16_t *qcoeff_ptr, int16_t *dqcoeff_ptr, const int16_t *dequant_ptr, uint16_t *eob_ptr, const int16_t *scan, const int16_t *iscan);
+@@ -529,6 +557,8 @@ static void setup_rtcd_internal(void)
+     if (flags & HAS_AVX2) av1_block_error = av1_block_error_avx2;
+     av1_block_error_lp = av1_block_error_lp_sse2;
+     if (flags & HAS_AVX2) av1_block_error_lp = av1_block_error_lp_avx2;
++    av1_block_error_qm = av1_block_error_qm_c;
++    if (flags & HAS_AVX2) av1_block_error_qm = av1_block_error_qm_avx2;
+     av1_build_compound_diffwtd_mask = av1_build_compound_diffwtd_mask_c;
+     if (flags & HAS_SSE4_1) av1_build_compound_diffwtd_mask = av1_build_compound_diffwtd_mask_sse4_1;
+     if (flags & HAS_AVX2) av1_build_compound_diffwtd_mask = av1_build_compound_diffwtd_mask_avx2;
+@@ -541,6 +571,8 @@ static void setup_rtcd_internal(void)
      if (flags & HAS_AVX2) av1_calc_indices_dim1 = av1_calc_indices_dim1_avx2;
      av1_calc_indices_dim2 = av1_calc_indices_dim2_sse2;
+     if (flags & HAS_AVX2) av1_calc_indices_dim2 = av1_calc_indices_dim2_avx2;
++    av1_combine_block_hashes = av1_combine_block_hashes_c;
++    if (flags & HAS_SSE4_2) av1_combine_block_hashes = av1_combine_block_hashes_sse4_2;
+     av1_convolve_2d_scale = av1_convolve_2d_scale_c;
+     if (flags & HAS_SSE4_1) av1_convolve_2d_scale = av1_convolve_2d_scale_sse4_1;
+     av1_convolve_2d_sr = av1_convolve_2d_sr_sse2;
+@@ -611,6 +643,8 @@ static void setup_rtcd_internal(void)
+     if (flags & HAS_SSE4_1) av1_fwht4x4 = av1_fwht4x4_sse4_1;
+     av1_get_crc32c_value = av1_get_crc32c_value_c;
+     if (flags & HAS_SSE4_2) av1_get_crc32c_value = av1_get_crc32c_value_sse4_2;
++    av1_get_energy_distribution_finer = av1_get_energy_distribution_finer_c;
++    if (flags & HAS_AVX2) av1_get_energy_distribution_finer = av1_get_energy_distribution_finer_avx2;
+     av1_get_horver_correlation_full = av1_get_horver_correlation_full_c;
+     if (flags & HAS_SSE4_1) av1_get_horver_correlation_full = av1_get_horver_correlation_full_sse4_1;
+     if (flags & HAS_AVX2) av1_get_horver_correlation_full = av1_get_horver_correlation_full_avx2;
+@@ -631,12 +665,16 @@ static void setup_rtcd_internal(void)
+     if (flags & HAS_AVX2) av1_lowbd_fwd_txfm = av1_lowbd_fwd_txfm_avx2;
+     av1_nn_predict = av1_nn_predict_sse3;
+     if (flags & HAS_AVX2) av1_nn_predict = av1_nn_predict_avx2;
++    av1_quantize_b_qm = av1_quantize_b_qm_c;
++    if (flags & HAS_AVX2) av1_quantize_b_qm = av1_quantize_b_qm_avx2;
+     av1_quantize_fp = av1_quantize_fp_sse2;
+     if (flags & HAS_AVX2) av1_quantize_fp = av1_quantize_fp_avx2;
+     av1_quantize_fp_32x32 = av1_quantize_fp_32x32_c;
+     if (flags & HAS_AVX2) av1_quantize_fp_32x32 = av1_quantize_fp_32x32_avx2;
+     av1_quantize_fp_64x64 = av1_quantize_fp_64x64_c;
+     if (flags & HAS_AVX2) av1_quantize_fp_64x64 = av1_quantize_fp_64x64_avx2;
++    av1_quantize_fp_qm = av1_quantize_fp_qm_c;
++    if (flags & HAS_AVX2) av1_quantize_fp_qm = av1_quantize_fp_qm_avx2;
+     av1_quantize_lp = av1_quantize_lp_sse2;
+     if (flags & HAS_AVX2) av1_quantize_lp = av1_quantize_lp_avx2;
+     av1_resize_and_extend_frame = av1_resize_and_extend_frame_c;
 diff --git a/third_party/libaom/source/libaom/aom_ports/aarch64_cpudetect.c b/third_party/libaom/source/libaom/aom_ports/aarch64_cpudetect.c
 index 3b7c2d7c7a..ca724fdef1 100644
 --- a/third_party/libaom/source/libaom/aom_ports/aarch64_cpudetect.c
@@ -43383,7 +43613,7 @@ index 7392898797..848b4328a9 100644
  /* #undef LLVM_GISEL_COV_PREFIX */
  
 diff --git a/third_party/swiftshader/third_party/llvm-subzero/build/Linux/include/llvm/Config/config.h b/third_party/swiftshader/third_party/llvm-subzero/build/Linux/include/llvm/Config/config.h
-index 0ffd1bf775..f9a45cee2c 100644
+index 0ffd1bf775..8bf40adcd1 100644
 --- a/third_party/swiftshader/third_party/llvm-subzero/build/Linux/include/llvm/Config/config.h
 +++ b/third_party/swiftshader/third_party/llvm-subzero/build/Linux/include/llvm/Config/config.h
 @@ -5,8 +5,6 @@
@@ -43404,7 +43634,7 @@ index 0ffd1bf775..f9a45cee2c 100644
  
  /* Define to 1 if you have the declaration of `FE_ALL_EXCEPT', and to 0 if you
     don't. */
-@@ -124,7 +122,7 @@
+@@ -124,16 +122,19 @@
  #define HAVE_LINK_H 1
  
  /* Define to 1 if you have the `lseek64' function. */
@@ -43413,8 +43643,12 @@ index 0ffd1bf775..f9a45cee2c 100644
  
  /* Define to 1 if you have the <mach/mach.h> header file. */
  /* #undef HAVE_MACH_MACH_H */
-@@ -133,7 +131,7 @@
+ 
+ /* Define to 1 if you have the `mallctl' function. */
  /* #undef HAVE_MALLCTL */
++#if defined(__FreeBSD__)
++#define HAVE_MALLCTL 1
++#endif
  
  /* Define to 1 if you have the `mallinfo' function. */
 -#define HAVE_MALLINFO 1
@@ -43422,7 +43656,7 @@ index 0ffd1bf775..f9a45cee2c 100644
  
  /* Some projects using SwiftShader bypass cmake (eg Chromium via gn) */
  /* so we need to check glibc version for the new API to be safe */
-@@ -163,7 +161,7 @@
+@@ -163,7 +164,7 @@
  /* #undef HAVE_NDIR_H */
  
  /* Define to 1 if you have the `posix_fallocate' function. */
@@ -43431,6 +43665,16 @@ index 0ffd1bf775..f9a45cee2c 100644
  
  /* Define to 1 if you have the `posix_spawn' function. */
  #define HAVE_POSIX_SPAWN 1
+@@ -187,7 +188,9 @@
+ #define HAVE_REALPATH 1
+ 
+ /* Define to 1 if you have the `sbrk' function. */
++#if defined(__OpenBSD__) || defined(__NetBSD__)
+ #define HAVE_SBRK 1
++#endif
+ 
+ /* Define to 1 if you have the `setenv' function. */
+ #define HAVE_SETENV 1
 diff --git a/third_party/swiftshader/third_party/marl/src/memory.cpp b/third_party/swiftshader/third_party/marl/src/memory.cpp
 index f52be55990..3b8e460c9b 100644
 --- a/third_party/swiftshader/third_party/marl/src/memory.cpp
@@ -44838,7 +45082,7 @@ index 04049768b2..1bd6094b26 100644
        ax::mojom::AriaNotificationPriority priority_property) const;
  #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
 diff --git a/ui/accessibility/ax_tree.cc b/ui/accessibility/ax_tree.cc
-index 1b16c464d7..822cde3e4e 100644
+index 25b1ff0f7b..b592347ee2 100644
 --- a/ui/accessibility/ax_tree.cc
 +++ b/ui/accessibility/ax_tree.cc
 @@ -706,7 +706,7 @@ struct AXTreeUpdateState {
@@ -44868,16 +45112,52 @@ index 1b16c464d7..822cde3e4e 100644
    ClearExtraAnnouncementNodes();
  #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
  
-@@ -1610,7 +1610,7 @@ bool AXTree::Unserialize(const AXTreeUpdate& update) {
-   observers_.Notify(&AXTreeObserver::OnAtomicUpdateFinished, this,
-                     root_->id() != old_root_id, changes);
+@@ -1278,7 +1278,7 @@ bool AXTree::Unserialize(const AXTreeUpdate& update) {
+     }
+   }
  
 -#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
 +#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_BSD)
-   if (update_state.should_clear_extra_announcement_nodes) {
-     ClearExtraAnnouncementNodes();
-   }
-@@ -2214,7 +2214,7 @@ void AXTree::NotifyNodeAttributesWillChange(
+   if (update_state.should_clear_extra_announcement_nodes &&
+       extra_announcement_nodes_) {
+     // Notify observers and record both generated IDs for deletion before
+@@ -1365,7 +1365,7 @@ bool AXTree::Unserialize(const AXTreeUpdate& update) {
+   {
+     ScopedTreeUpdateInProgressStateSetter tree_update_in_progress(*this);
+ 
+-#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_BSD)
+     // Reset extra announcement nodes before node_id_to_clear or UpdateNode can
+     // free the previous root, keeping their parent pointers valid throughout.
+     if (update_state.should_clear_extra_announcement_nodes &&
+@@ -1786,7 +1786,7 @@ bool AXTree::ComputePendingChanges(const AXTreeUpdate& update,
+   // Populate |update_state| with all of the changes that will be performed
+   // on the tree during the update.
+   int number_of_inline_textboxes = 0;
+-#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_BSD)
+   bool root_in_update = false;
+ #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
+   for (const AXNodeData& new_data : update_state->pending_tree_update->nodes) {
+@@ -1794,7 +1794,7 @@ bool AXTree::ComputePendingChanges(const AXTreeUpdate& update,
+       RecordError(*update_state, "Node ID is invalid.");
+       return false;
+     }
+-#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_BSD)
+     if (root_ && new_data.id == root_->id()) {
+       root_in_update = true;
+     }
+@@ -1839,7 +1839,7 @@ bool AXTree::ComputePendingChanges(const AXTreeUpdate& update,
+ 
+   update_state->pending_update_status = AXTreePendingStructureStatus::kComplete;
+ 
+-#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_BSD)
+   // Compute after pending_update_status is kComplete because
+   // GetPendingDestroyNodeCount() checks that pending structure analysis ended.
+   // Latch unconditionally so extra announcement nodes created during
+@@ -2290,7 +2290,7 @@ void AXTree::NotifyNodeAttributesWillChange(
                      new_data);
  }
  
@@ -44886,20 +45166,11 @@ index 1b16c464d7..822cde3e4e 100644
  void AXTree::ClearExtraAnnouncementNodes() {
    if (!extra_announcement_nodes_) {
      return;
-@@ -2627,7 +2627,7 @@ bool AXTree::CreateNewChildVector(
-     AXTreeUpdateState* update_state) {
-   DCHECK(GetTreeUpdateInProgressState());
-   bool success = true;
--#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
-+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_BSD)
-   // If the root node has children added, clear the extra announcement nodes,
-   // which should always have their indices as the last two children of the root
-   // node. They will be recreated if needed, and given the correct indices.
 diff --git a/ui/accessibility/ax_tree.h b/ui/accessibility/ax_tree.h
-index 84da6b511e..e43b3542a3 100644
+index 6f1f4ff6e8..b98150d101 100644
 --- a/ui/accessibility/ax_tree.h
 +++ b/ui/accessibility/ax_tree.h
-@@ -63,7 +63,7 @@ enum class AXTreeUnserializeError {
+@@ -64,7 +64,7 @@ enum class AXTreeUnserializeError {
  };
  // LINT.ThenChange(/tools/metrics/histograms/metadata/accessibility/enums.xml:AccessibilityTreeUnserializeError)
  
@@ -44908,7 +45179,7 @@ index 84da6b511e..e43b3542a3 100644
  // To support AriaNotify on older versions of ATK, we need to use the ATK
  // signal "Text::text-insert". This signal requires a node that is a
  // text type, and it needs to have aria-live properties set in order for
-@@ -302,7 +302,7 @@ class AX_EXPORT AXTree {
+@@ -303,7 +303,7 @@ class AX_EXPORT AXTree {
  
    void NotifyChildTreeConnectionChanged(AXNode* node, AXTree* child_tree);
  
@@ -44917,7 +45188,7 @@ index 84da6b511e..e43b3542a3 100644
    void ClearExtraAnnouncementNodes();
    void CreateExtraAnnouncementNodes();
    ExtraAnnouncementNodes* extra_announcement_nodes() const {
-@@ -565,7 +565,7 @@ class AX_EXPORT AXTree {
+@@ -570,7 +570,7 @@ class AX_EXPORT AXTree {
  
    std::unique_ptr<AXEvent> event_data_;
  
@@ -48255,7 +48526,7 @@ index b7aeeade6b..83a3d20758 100644
       && __clang_major__ >= 17                          /* clang >= 17 */
  # define V8_HAS_ATTRIBUTE_PRESERVE_MOST (__has_attribute(preserve_most))
 diff --git a/v8/src/api/api.cc b/v8/src/api/api.cc
-index 5e9bbb9653..3ddcf3c4b9 100644
+index 5dacb03acb..d17bae0f11 100644
 --- a/v8/src/api/api.cc
 +++ b/v8/src/api/api.cc
 @@ -176,7 +176,7 @@
@@ -48267,7 +48538,7 @@ index 5e9bbb9653..3ddcf3c4b9 100644
  #include <signal.h>
  #include <unistd.h>
  
-@@ -6579,7 +6579,7 @@ bool v8::V8::Initialize(const int build_config) {
+@@ -6578,7 +6578,7 @@ bool v8::V8::Initialize(const int build_config) {
    return true;
  }
  
@@ -48611,7 +48882,7 @@ index 686a972c59..7a7a9d7e69 100644
  #include "src/logging/log.h"
  
 diff --git a/v8/src/execution/isolate.cc b/v8/src/execution/isolate.cc
-index 61e238eafa..183b05b012 100644
+index 24685d3983..5192d8b03d 100644
 --- a/v8/src/execution/isolate.cc
 +++ b/v8/src/execution/isolate.cc
 @@ -180,6 +180,10 @@
@@ -48625,7 +48896,7 @@ index 61e238eafa..183b05b012 100644
  extern "C" const uint8_t v8_Default_embedded_blob_code_[];
  extern "C" uint32_t v8_Default_embedded_blob_code_size_;
  extern "C" const uint8_t v8_Default_embedded_blob_data_[];
-@@ -5834,6 +5838,13 @@ void Isolate::InitializeDefaultEmbeddedBlob() {
+@@ -5837,6 +5841,13 @@ void Isolate::InitializeDefaultEmbeddedBlob() {
    const uint8_t* data = DefaultEmbeddedBlobData();
    uint32_t data_size = DefaultEmbeddedBlobDataSize();
  

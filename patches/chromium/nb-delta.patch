@@ -859,7 +859,7 @@ index d294d237a3..729a3ea3e6 100644
    }
  
 diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
-index d96b5d4fa2..1af8e289ae 100644
+index 5379e71edd..2c2f95c561 100644
 --- a/chrome/browser/about_flags.cc
 +++ b/chrome/browser/about_flags.cc
 @@ -975,6 +975,8 @@ const FeatureEntry::FeatureParam kAudioBackendPulseAudio[] = {
@@ -894,7 +894,7 @@ index e771f9f4a0..d2aedf1357 100644
      info->os = extensions::api::runtime::PlatformOs::kAndroid;
    } else {
 diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
-index 218199b3da..384a704af4 100644
+index 6b43ccd7fd..44ebe344df 100644
 --- a/chrome/browser/flag_descriptions.h
 +++ b/chrome/browser/flag_descriptions.h
 @@ -8759,6 +8759,8 @@ inline constexpr char kAudioBackendName[] =
@@ -1054,7 +1054,7 @@ index 0690b6a83a..9cb31977d7 100644
    info->pid = info->credentials.pid;
  #endif
 diff --git a/components/policy/core/common/cloud/cloud_policy_util.cc b/components/policy/core/common/cloud/cloud_policy_util.cc
-index 73390a79d5..9c9f858f8f 100644
+index 88f4a3f177..28b1750c58 100644
 --- a/components/policy/core/common/cloud/cloud_policy_util.cc
 +++ b/components/policy/core/common/cloud/cloud_policy_util.cc
 @@ -43,7 +43,7 @@
@@ -2453,7 +2453,7 @@ index 6246e248f0..cf4314635c 100755
  
  
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 7e2b98ab8e..f1f942cc30 100644
+index e7cb4a18fd..97b411eef4 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 @@ -504,7 +504,7 @@
@@ -2537,7 +2537,7 @@ index 7e2b98ab8e..f1f942cc30 100644
        origin_trial_allows_third_party: true,
      },
      {
-@@ -7096,7 +7096,7 @@
+@@ -7126,7 +7126,7 @@
        name: "UnrestrictedSharedArrayBuffer",
        base_feature: "none",
        origin_trial_feature_name: "UnrestrictedSharedArrayBuffer",
@@ -2546,7 +2546,7 @@ index 7e2b98ab8e..f1f942cc30 100644
      },
      // Enables using policy-controlled feature "usb-unrestricted" to allow
      // isolated context to access protected USB interface classes and to
-@@ -7342,7 +7342,7 @@
+@@ -7372,7 +7372,7 @@
      {
        name: "WebAppScopeExtensions",
        origin_trial_feature_name: "WebAppScopeExtensions",
@@ -3535,6 +3535,19 @@ index 7b5a091b18..77eb5a3243 100644
  	fd_ = memfd_create(name, MFD_CLOEXEC);
  #else
  	fd_ = syscall(__NR_memfd_create, name, MFD_CLOEXEC);
+diff --git a/third_party/swiftshader/third_party/llvm-subzero/build/Linux/include/llvm/Config/config.h b/third_party/swiftshader/third_party/llvm-subzero/build/Linux/include/llvm/Config/config.h
+index 0273412853..8bf40adcd1 100644
+--- a/third_party/swiftshader/third_party/llvm-subzero/build/Linux/include/llvm/Config/config.h
++++ b/third_party/swiftshader/third_party/llvm-subzero/build/Linux/include/llvm/Config/config.h
+@@ -188,7 +188,7 @@
+ #define HAVE_REALPATH 1
+ 
+ /* Define to 1 if you have the `sbrk' function. */
+-#if defined(__OpenBSD__)
++#if defined(__OpenBSD__) || defined(__NetBSD__)
+ #define HAVE_SBRK 1
+ #endif
+ 
 diff --git a/third_party/swiftshader/third_party/marl/src/memory.cpp b/third_party/swiftshader/third_party/marl/src/memory.cpp
 index abecf15baf..3b8e460c9b 100644
 --- a/third_party/swiftshader/third_party/marl/src/memory.cpp
@@ -4257,7 +4270,7 @@ index 1a6ed02421..83a3d20758 100644
       && __clang_major__ >= 17                          /* clang >= 17 */
  # define V8_HAS_ATTRIBUTE_PRESERVE_MOST (__has_attribute(preserve_most))
 diff --git a/v8/src/api/api.cc b/v8/src/api/api.cc
-index 20da774668..3ddcf3c4b9 100644
+index c74c5e0d5c..d17bae0f11 100644
 --- a/v8/src/api/api.cc
 +++ b/v8/src/api/api.cc
 @@ -176,7 +176,7 @@
@@ -4269,7 +4282,7 @@ index 20da774668..3ddcf3c4b9 100644
  #include <signal.h>
  #include <unistd.h>
  
-@@ -6579,7 +6579,7 @@ bool v8::V8::Initialize(const int build_config) {
+@@ -6578,7 +6578,7 @@ bool v8::V8::Initialize(const int build_config) {
    return true;
  }
  
