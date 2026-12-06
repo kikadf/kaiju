@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
-index dc7bc42bcb..06c5acfc21 100644
+index 019aee6ef2..b4ebe38904 100644
 --- a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
 +++ b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
-@@ -291,213 +291,33 @@ bool MaybeIsLocalUNCPath(const base::FilePath& path) {
+@@ -319,213 +319,136 @@ bool MaybeIsLocalUNCPath(const base::FilePath& path) {
  }
  #endif
  
@@ -161,7 +161,21 @@ index dc7bc42bcb..06c5acfc21 100644
 -      // TODO(crbug.com/40095723): Refine this list, for example add
 -      // XDG_CONFIG_HOME when it is not set ~/.config?
 -  };
--
++// This patch moves the deleted content from this file over to
++// chrome/browser/file_system_access/chrome_file_system_access_permission_context.h.
++// NOTE IF THERE IS A CONFLICT ABOVE, you will need to copy the changes in the
++// removed block over to chrome_file_system_access_permission_context.h.
++
++// Returns true if `child_components` is the same as or a descendant of
++// `parent_components`, ignoring case differences.
++bool IsPathOrDescendantIgnoreCase(
++    const std::vector<base::FilePath::StringType>& parent_components,
++    const std::vector<base::FilePath::StringType>& child_components) {
++  if (parent_components.empty() ||
++      parent_components.size() > child_components.size()) {
++    return false;
++  }
+ 
 -  // ChromeOS supports multi-user sign-in. base::DIR_HOME only returns the
 -  // profile path for the primary user, the first user to sign in. We want to
 -  // use the `profile_path` instead since that's associated with user that
@@ -189,43 +203,6 @@ index dc7bc42bcb..06c5acfc21 100644
 -              blocked_path.path, blocked_path.block_type);
 -          continue;
 -        }
--
--        if (!base::PathService::Get(blocked_path.base_path_key.value(),
--                                    &path)) {
--          continue;
--        }
--
--        if (blocked_path.path) {
--          path = path.Append(blocked_path.path);
--        }
--        break;
--      }
--      case ChromeFileSystemAccessPermissionContext::BlockPathType::kSuffix: {
--        block_path_rules->suffix_block_path_rules_.emplace_back(
--            blocked_path.path, blocked_path.block_type);
--        continue;
--      }
--    }
--
--    block_path_rules->block_path_rules_.emplace_back(
--        should_normalize_file_path ? NormalizeFilePath(path) : path,
--        blocked_path.block_type);
-+// This patch moves the deleted content from this file over to
-+// chrome/browser/file_system_access/chrome_file_system_access_permission_context.h.
-+// NOTE IF THERE IS A CONFLICT ABOVE, you will need to copy the changes in the
-+// removed block over to chrome_file_system_access_permission_context.h.
-+
-+// Returns true if `child_components` is the same as or a descendant of
-+// `parent_components`, ignoring case differences.
-+bool IsPathOrDescendantIgnoreCase(
-+    const std::vector<base::FilePath::StringType>& parent_components,
-+    const std::vector<base::FilePath::StringType>& child_components) {
-+  if (parent_components.empty() ||
-+      parent_components.size() > child_components.size()) {
-+    return false;
-   }
- 
--  return block_path_rules;
 +  return std::equal(parent_components.begin(), parent_components.end(),
 +                    child_components.begin(),
 +                    base::FilePath::CompareEqualIgnoreCase);
@@ -238,14 +215,133 @@ index dc7bc42bcb..06c5acfc21 100644
 +    const std::vector<base::FilePath::StringType>& child_components) {
 +  return parent_components.size() < child_components.size() &&
 +         IsPathOrDescendantIgnoreCase(parent_components, child_components);
++}
++
++// Checks if write access (`kSave` or `kProgrammaticWrite`) to `path` should be
++// blocked by a `*/.git` rule rooted at `git_dir`.
++//
++// Creating or overwriting the `.git` entry itself (directory or gitfile
++// pointer) is always blocked, as are configuration, hook, submodule, worktree,
++// `commondir`, and `objects/info` paths that control what Git executes. A
++// narrow allowlist of repository data, ref, and index paths under an existing
++// `.git` directory remains writable so web-based Git clients (e.g.
++// isomorphic-git) continue to work.
++bool ShouldBlockAccessToGitPath(const base::FilePath& git_dir,
++                                const base::FilePath& path,
++                                HandleType handle_type) {
++  base::FilePath relative_path;
++  if (!git_dir.AppendRelativePath(path, &relative_path) ||
++      relative_path.ReferencesParent()) {
++    return true;
++  }
+ 
+-        if (!base::PathService::Get(blocked_path.base_path_key.value(),
+-                                    &path)) {
+-          continue;
+-        }
++  const std::vector<base::FilePath::StringType> rel_components =
++      relative_path.GetComponents();
++  // `FilePath(".").GetComponents()` is empty when `path` is `<repo>/.git/.`.
++  if (rel_components.empty()) {
++    return true;
++  }
+ 
+-        if (blocked_path.path) {
+-          path = path.Append(blocked_path.path);
+-        }
+-        break;
++  for (const auto& component : rel_components) {
++    if (component == base::FilePath::kCurrentDirectory ||
++        base::FilePath::CompareEqualIgnoreCase(component,
++                                               FILE_PATH_LITERAL(".git"))) {
++      return true;
++    }
++  }
++
++  // Subtrees under `.git` whose contents hold repository data, refs, or
++  // reflogs rather than executable hooks or configuration.
++  static constexpr base::FilePath::StringViewType kAllowedGitDirectories[] = {
++      FILE_PATH_LITERAL("objects"),
++      FILE_PATH_LITERAL("refs"),
++      FILE_PATH_LITERAL("reftable"),
++      FILE_PATH_LITERAL("logs"),
++  };
++  for (const auto& allowed_dir : kAllowedGitDirectories) {
++    if (base::FilePath::CompareEqualIgnoreCase(rel_components[0],
++                                               allowed_dir)) {
++      if (rel_components.size() == 1) {
++        return handle_type != HandleType::kDirectory;
+       }
+-      case ChromeFileSystemAccessPermissionContext::BlockPathType::kSuffix: {
+-        block_path_rules->suffix_block_path_rules_.emplace_back(
+-            blocked_path.path, blocked_path.block_type);
+-        continue;
++      // Block `.git/objects/info` (such as `alternates` and `http-alternates`),
++      // which can redirect object lookups outside the repository.
++      if (allowed_dir == FILE_PATH_LITERAL("objects") &&
++          base::FilePath::CompareEqualIgnoreCase(rel_components[1],
++                                                 FILE_PATH_LITERAL("info"))) {
++        return true;
+       }
++      return false;
+     }
++  }
+ 
+-    block_path_rules->block_path_rules_.emplace_back(
+-        should_normalize_file_path ? NormalizeFilePath(path) : path,
+-        blocked_path.block_type);
++  // Top-level files (and atomic lock/staging files) directly under `.git` that
++  // web-based Git clients (e.g. isomorphic-git) update during normal staging,
++  // commit, checkout, branch, fetch, and merge workflows. These files are safe
++  // to allow because Git parses them strictly as binary index entries, hex
++  // object IDs, `ref:` targets, or plain-text commit messages; unlike `config`,
++  // `hooks/*`, `commondir`, `gitdir`, or `objects/info/alternates`, they cannot
++  // configure external commands or redirect Git's repository/object lookup.
++  if (rel_components.size() == 1 && handle_type == HandleType::kFile) {
++    static constexpr base::FilePath::StringViewType kAllowedGitFiles[] = {
++        // Staging area updated by `add`, `checkout`, and `reset`.
++        FILE_PATH_LITERAL("index"),
++        FILE_PATH_LITERAL("index.lock"),
++        // Compacted ref table (`<oid> <refname>`) updated by `fetch` / `gc`.
++        FILE_PATH_LITERAL("packed-refs"),
++        FILE_PATH_LITERAL("packed-refs.lock"),
++        FILE_PATH_LITERAL("packed-refs.new"),
++        // Shallow-clone commit boundary OIDs updated by shallow `fetch`.
++        FILE_PATH_LITERAL("shallow"),
++        FILE_PATH_LITERAL("shallow.lock"),
++        // Current branch symref / commit OID and pseudorefs updated by
++        // `commit`, `checkout`, `fetch`, `merge`, `cherry-pick`, and `revert`.
++        FILE_PATH_LITERAL("HEAD"),
++        FILE_PATH_LITERAL("HEAD.lock"),
++        FILE_PATH_LITERAL("ORIG_HEAD"),
++        FILE_PATH_LITERAL("ORIG_HEAD.lock"),
++        FILE_PATH_LITERAL("FETCH_HEAD"),
++        FILE_PATH_LITERAL("MERGE_HEAD"),
++        FILE_PATH_LITERAL("CHERRY_PICK_HEAD"),
++        FILE_PATH_LITERAL("REVERT_HEAD"),
++        // Plain-text commit/merge message and mode state (`no-ff`).
++        FILE_PATH_LITERAL("MERGE_MSG"),
++        FILE_PATH_LITERAL("MERGE_MODE"),
++        FILE_PATH_LITERAL("COMMIT_EDITMSG"),
++    };
++    for (const auto& allowed_file : kAllowedGitFiles) {
++      if (base::FilePath::CompareEqualIgnoreCase(rel_components[0],
++                                                 allowed_file)) {
++        return false;
++      }
++    }
+   }
+ 
+-  return block_path_rules;
++  return true;
  }
  
  // Checks if `path` should be blocked by the `rules`.
 diff --git a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.h b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.h
-index bc606b3901..69e2160a77 100644
+index d412d788ce..1207a0b24b 100644
 --- a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.h
 +++ b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.h
-@@ -695,7 +695,7 @@ class ChromeFileSystemAccessPermissionContext
+@@ -694,7 +694,7 @@ class ChromeFileSystemAccessPermissionContext
              FILE_PATH_LITERAL("Library/Mobile Documents/com~apple~CloudDocs"),
              BlockType::kDontBlockChildren),
    #endif
@@ -4148,10 +4244,10 @@ index 8cb923b1ed..6a3524606e 100644
      } else if (potential_image_node != nullptr &&
                 !HitTestResult::AbsoluteImageURL(potential_image_node)
 diff --git a/third_party/electron_node/common.gypi b/third_party/electron_node/common.gypi
-index 082a00c167..784346a1ca 100644
+index 9373405770..5f54aa2cd5 100644
 --- a/third_party/electron_node/common.gypi
 +++ b/third_party/electron_node/common.gypi
-@@ -602,11 +602,11 @@
+@@ -632,11 +632,11 @@
            'NOMINMAX',
          ],
        }],
@@ -4165,27 +4261,6 @@ index 082a00c167..784346a1ca 100644
          'cflags': [ '-Wall', '-Wextra', '-Wno-unused-parameter', ],
          'cflags_cc': [
            '-fno-rtti',
-diff --git a/third_party/electron_node/configure b/third_party/electron_node/configure
-index 0d8f79ba9a..7dcef72c22 100755
---- a/third_party/electron_node/configure
-+++ b/third_party/electron_node/configure
-@@ -4,6 +4,7 @@
- # Note that the mix of single and double quotes is intentional,
- # as is the fact that the ] goes on a new line.
- _=[ 'exec' '/bin/sh' '-c' '''
-+command -v python3.15 >/dev/null && exec python3.15 "$0" "$@"
- command -v python3.14 >/dev/null && exec python3.14 "$0" "$@"
- command -v python3.13 >/dev/null && exec python3.13 "$0" "$@"
- command -v python3.12 >/dev/null && exec python3.12 "$0" "$@"
-@@ -23,7 +24,7 @@ except ImportError:
-   from distutils.spawn import find_executable as which
- 
- print('Node.js configure: Found Python {}.{}.{}...'.format(*sys.version_info))
--acceptable_pythons = ((3, 14), (3, 13), (3, 12), (3, 11), (3, 10), (3, 9))
-+acceptable_pythons = ((3, 15), (3, 14), (3, 13), (3, 12), (3, 11), (3, 10), (3, 9))
- if sys.version_info[:2] in acceptable_pythons:
-   import configure
- else:
 diff --git a/third_party/electron_node/deps/cares/cares.gyp b/third_party/electron_node/deps/cares/cares.gyp
 index fee055c079..5f1f2ca5fa 100644
 --- a/third_party/electron_node/deps/cares/cares.gyp
@@ -4262,19 +4337,19 @@ index 364df1f312..3ccc0cd501 100644
        if (is_clang) {
          if (is_win) {
 diff --git a/third_party/electron_node/deps/histogram/src/hdr_histogram.c b/third_party/electron_node/deps/histogram/src/hdr_histogram.c
-index a34de2c1b2..e49828cb44 100644
+index 3d10cf5896..857a1be692 100644
 --- a/third_party/electron_node/deps/histogram/src/hdr_histogram.c
 +++ b/third_party/electron_node/deps/histogram/src/hdr_histogram.c
-@@ -36,8 +36,10 @@
- 
- /* Runtime-dispatched AVX2 path: keep the rest of this TU at the project's
-    baseline ISA so the shipped binary does not silently require AVX2. */
--#if (defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)) \
--    && (defined(__GNUC__) || defined(__clang__)) && !defined(__INTEL_COMPILER) && !defined(_MSC_VER)
+@@ -40,9 +40,11 @@
+      - _MSC_VER: __builtin_cpu_supports's __cpu_model isn't linked under MSVC;
+        clang-cl also defines __x86_64__/__clang__ so this exclusion is load-bearing.
+      - __INTEL_COMPILER: ICC classic. */
 +/* NetBSD + clang: hdr_histogram.c:(.text+0x43): undefined reference to `__cpu_model' */
-+#if (defined(__x86_64__) || defined(_M_X64) || defined(_M_IX86)) \
-+     && (defined(__GNUC__) || defined(__clang__)) && !defined(__INTEL_COMPILER) && !defined(_MSC_VER) \
-+     && !defined(__NetBSD__)
+ #if !defined(HDR_DISABLE_AVX2) \
+     && defined(__x86_64__) \
+-    && (defined(__GNUC__) || defined(__clang__)) && !defined(__INTEL_COMPILER) && !defined(_MSC_VER)
++    && (defined(__GNUC__) || defined(__clang__)) && !defined(__INTEL_COMPILER) && !defined(_MSC_VER) \
++    && !defined(__NetBSD__)
  #  define HDR_HAS_AVX2_DISPATCH 1
  #  include <immintrin.h>
  #endif
@@ -4975,7 +5050,7 @@ index 54a3881f20..805da9227e 100755
    exit 1
  fi
 diff --git a/third_party/electron_node/node.gypi b/third_party/electron_node/node.gypi
-index 6587270c9e..a1877563da 100644
+index 18bdeeb467..d0349c91f4 100644
 --- a/third_party/electron_node/node.gypi
 +++ b/third_party/electron_node/node.gypi
 @@ -306,6 +306,7 @@
@@ -4987,7 +5062,7 @@ index 6587270c9e..a1877563da 100644
        ],
        'defines!': [
 diff --git a/third_party/electron_node/src/compile_cache.cc b/third_party/electron_node/src/compile_cache.cc
-index 6b054db1cc..de9d9b4c6c 100644
+index d58c0e9c0d..de9d9b4c6c 100644
 --- a/third_party/electron_node/src/compile_cache.cc
 +++ b/third_party/electron_node/src/compile_cache.cc
 @@ -1,5 +1,6 @@
@@ -4997,51 +5072,8 @@ index 6b054db1cc..de9d9b4c6c 100644
  #include "debug_utils-inl.h"
  #include "env-inl.h"
  #include "node_file.h"
-@@ -44,16 +45,23 @@ uint32_t GetHash(const char* data, size_t size) {
-   return crc32(crc, reinterpret_cast<const Bytef*>(data), size);
- }
- 
--std::string GetCacheVersionTag() {
-+std::string GetCacheVersionTag(EnableOption option) {
-+  std::string tag = std::string(NODE_VERSION) + '-' + std::string(NODE_ARCH) +
-+                    '-' + Uint32ToHex(ScriptCompiler::CachedDataVersionTag());
-+#ifdef NODE_IMPLEMENTS_POSIX_CREDENTIALS
-   // On platforms where uids are available, use different folders for
-   // different users to avoid cache miss due to permission incompatibility.
-   // On platforms where uids are not available, bare with the cache miss.
-   // This should be fine on Windows, as there local directories tend to be
-   // user-specific.
--  std::string tag = std::string(NODE_VERSION) + '-' + std::string(NODE_ARCH) +
--                    '-' + Uint32ToHex(ScriptCompiler::CachedDataVersionTag());
--#ifdef NODE_IMPLEMENTS_POSIX_CREDENTIALS
--  tag += '-' + std::to_string(getuid());
-+  // A portable cache is meant to be reused wherever the same layout is
-+  // found, including by other users (e.g. a cache generated at build time
-+  // and shipped read-only with an application), so it is not split by uid:
-+  // a user who cannot write to it still reads it, and a failed write is
-+  // only a cache miss.
-+  if (option != EnableOption::PORTABLE) {
-+    tag += '-' + std::to_string(getuid());
-+  }
- #endif
-   return tag;
- }
-@@ -538,11 +546,12 @@ CompileCacheHandler::CompileCacheHandler(Environment* env)
- // Directory structure:
- // - Compile cache directory (from NODE_COMPILE_CACHE)
- //   - $NODE_VERSION-$ARCH-$CACHE_DATA_VERSION_TAG-$UID
-+//     ($UID is omitted for a portable cache)
- //     - $FILENAME_AND_MODULE_TYPE_HASH.cache: a hash of filename + module type
- CompileCacheEnableResult CompileCacheHandler::Enable(Environment* env,
-                                                      const std::string& dir,
-                                                      EnableOption option) {
--  std::string cache_tag = GetCacheVersionTag();
-+  std::string cache_tag = GetCacheVersionTag(option);
-   std::string absolute_cache_dir_base = PathResolve(env, {dir});
-   std::string cache_dir_with_tag =
-       absolute_cache_dir_base + kPathSeparator + cache_tag;
 diff --git a/third_party/electron_node/src/crypto/crypto_rsa.cc b/third_party/electron_node/src/crypto/crypto_rsa.cc
-index 6eea14dce8..ff4f546131 100644
+index c5448ddb0e..56fa55f82b 100644
 --- a/third_party/electron_node/src/crypto/crypto_rsa.cc
 +++ b/third_party/electron_node/src/crypto/crypto_rsa.cc
 @@ -12,6 +12,30 @@
@@ -5089,7 +5121,7 @@ index dec1d25272..9399e2f9b5 100644
    // receive signals. PTHREAD_STACK_MIN + MINSIGSTKSZ is 8 KiB on arm64, which
    // is the musl architecture with the biggest MINSIGSTKSZ so let's use that
 diff --git a/third_party/electron_node/src/node.cc b/third_party/electron_node/src/node.cc
-index 3274fafc29..950a827317 100644
+index a925a952e3..b48807acd7 100644
 --- a/third_party/electron_node/src/node.cc
 +++ b/third_party/electron_node/src/node.cc
 @@ -87,7 +87,7 @@
@@ -5102,7 +5134,7 @@ index 3274fafc29..950a827317 100644
  #else
  #define NODE_USE_V8_WASM_TRAP_HANDLER 0
 diff --git a/third_party/electron_node/src/node_platform.cc b/third_party/electron_node/src/node_platform.cc
-index bf2dac8f5d..96824cf7a9 100644
+index ecd2b2df67..4c1de23840 100644
 --- a/third_party/electron_node/src/node_platform.cc
 +++ b/third_party/electron_node/src/node_platform.cc
 @@ -548,6 +548,12 @@ void NodePlatform::AddIsolateFinishedCallback(Isolate* isolate,
