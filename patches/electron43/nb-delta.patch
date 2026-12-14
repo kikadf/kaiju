@@ -32,10 +32,10 @@ index bf5185172d..d0a99a2d21 100644
      options->current_directory = delegate_->GetCurrentDirectory();
      options->environment = delegate_->GetEnvironment();
 diff --git a/electron/BUILD.gn b/electron/BUILD.gn
-index 0b9f946a47..295307fa64 100644
+index d04ea3a6b0..f0bddaf1e3 100644
 --- a/electron/BUILD.gn
 +++ b/electron/BUILD.gn
-@@ -995,6 +995,29 @@ if (electron_generate_js2c_code_cache) {
+@@ -1049,6 +1049,29 @@ if (electron_generate_js2c_code_cache) {
      ]
    }
  
@@ -65,7 +65,7 @@ index 0b9f946a47..295307fa64 100644
    foreach(_f, _js2c_cc_flavors) {
      action("run_electron_natives_codecache_" + _f.name) {
        deps = [
-@@ -1002,6 +1025,9 @@ if (electron_generate_js2c_code_cache) {
+@@ -1056,6 +1079,9 @@ if (electron_generate_js2c_code_cache) {
          "//tools/v8_context_snapshot",
          "//v8:run_mksnapshot_default",
        ]
@@ -75,7 +75,7 @@ index 0b9f946a47..295307fa64 100644
        script = "//v8/tools/run.py"
        _gen_dir =
            get_label_info(":electron_natives_codecache($v8_snapshot_toolchain)",
-@@ -1028,11 +1054,38 @@ if (electron_generate_js2c_code_cache) {
+@@ -1082,11 +1108,38 @@ if (electron_generate_js2c_code_cache) {
    # Browser flavor, built against the embedded Node startup snapshot so its
    # code-cache read-only checksum matches the runtime browser isolate.
    if (node_use_node_snapshot) {
@@ -1688,6 +1688,45 @@ index e700b255ac..988c7ee71e 100644
          script = "$node_v8_path/tools/run.py"
          sources = []
          data = []
+diff --git a/ui/gtk/gtk_compat.cc b/ui/gtk/gtk_compat.cc
+index bcbfa748f3..ef5f2a6cec 100644
+--- a/ui/gtk/gtk_compat.cc
++++ b/ui/gtk/gtk_compat.cc
+@@ -82,6 +82,15 @@ void* GetLibGio() {
+   return libgio;
+ }
+ 
++void* GetLibGdkPixbuf() {
++#if BUILDFLAG(IS_BSD)
++  static void* libgdk_pixbuf = DlOpen("libgdk_pixbuf-2.0.so");
++#else
++  static void* libgdk_pixbuf = DlOpen("libgdk_pixbuf-2.0.so.0");
++#endif
++  return libgdk_pixbuf;
++}
++
+ void* GetLibGdk3() {
+ #if BUILDFLAG(IS_BSD)
+   static void* libgdk3 = DlOpen("libgdk-3.so");
+@@ -146,10 +155,18 @@ bool LoadGtkImpl(ui::LinuxUiBackend backend) {
+   // If GTK3 or GTK4 is somehow already loaded, then the preloaded library must
+   // be used, because GTK3 and GTK4 have conflicting symbols and cannot be
+   // loaded simultaneously.
++#if BUILDFLAG(IS_BSD)
++  if (dlopen("libgtk-3.so", RTLD_LAZY | RTLD_GLOBAL | RTLD_NOLOAD)) {
++#else
+   if (dlopen("libgtk-3.so.0", RTLD_LAZY | RTLD_GLOBAL | RTLD_NOLOAD)) {
++#endif
+     return LoadGtk3();
+   }
++#if BUILDFLAG(IS_BSD)
++  if (dlopen("libgtk-4.so", RTLD_LAZY | RTLD_GLOBAL | RTLD_NOLOAD)) {
++#else
+   if (dlopen("libgtk-4.so.1", RTLD_LAZY | RTLD_GLOBAL | RTLD_NOLOAD)) {
++#endif
+     return LoadGtk4();
+   }
+ 
 diff --git a/ui/shell_dialogs/select_file_dialog.h b/ui/shell_dialogs/select_file_dialog.h
 index 4ac0658720..e7a4003ea0 100644
 --- a/ui/shell_dialogs/select_file_dialog.h
