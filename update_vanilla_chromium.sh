@@ -28,11 +28,21 @@ die () {
 
 if [ "$1" != "" ]; then
 	c_ver="$1"
-        c_ver_nosuffix=${c_ver%%-*}
+#    c_ver_nosuffix=${c_ver%%-*}
 else
 	echo "Error: not set chromium version"
 	echo "Usage: ./update_vanilla_chromium.sh <chromium version>"
 	exit 1
+fi
+
+if [ "$2" = "-f" ]; then
+    echo "Use base patcheset from FreeBSD ports tree"
+    c_base="freebsd"
+    c_base_os="FreeBSD"
+else
+    echo "Use base patcheset from OpenBSD ports tree"
+    c_base="openbsd"
+    c_base_os="OpenBSD"
 fi
 
 c_tarball_url="https://commondatastorage.googleapis.com/chromium-browser-official"
@@ -103,33 +113,33 @@ if [ ! -f "$tools_workdir/chromium-${c_ver}-init_done" ]; then
     touch "$tools_workdir/chromium-${c_ver}-init_done"
 fi
 
-# Apply openbsd patchset in wip branch
+# Apply openbsd/freebsd patchset in wip branch
 if [ ! -f "$tools_workdir/chromium-${c_ver}-obpatches_done" ]; then
     cd "$tools_workdir" || die
-    if [ ! -d "openbsd-ports" ]; then
-        mkdir openbsd-ports || die
-        git clone https://github.com/openbsd/ports.git openbsd-ports || die "clone OpenBSD-ports"
+    if [ ! -d "${c_base}-ports" ]; then
+        mkdir "${c_base}-ports" || die
+        git clone "https://github.com/${c_base}/ports.git" "${c_base}-ports" || die "clone ${c_base}-ports"
     else
-        cd openbsd-ports || die
-        git pull || die "OpenBSD-ports update: "
+        cd "${c_base}-ports" || die
+        git pull || die "${c_base}-ports update: "
         cd ..
     fi
-    if [ -d "openbsd-ports/www/chromium/patches" ]; then
-        p_dir="../openbsd-ports/www/chromium/patches"
+    if [ -d "${c_base}-ports/www/chromium/patches" ]; then
+        p_dir="../${c_base}-ports/www/chromium/patches"
     else
-        echo "Error: not found openbsd ports tree"
+        echo "Error: not found ${c_base} ports tree"
         exit 1
     fi
 
     cd "chromium-${c_ver}" || die
     for _patch in "$p_dir"/patch-*; do
         if [ -e "$_patch" ]; then
-            patch -Np0 -t -i "$_patch" || err "Apply OpenBSD patches"
+            patch -Np0 -t -i "$_patch" || err "Apply ${c_base_os} patches"
         fi
     done
 
     git add . || die
-    git commit -m "Apply OpenBSD patchset" || die
+    git commit -m "Apply ${c_base_os} patchset" || die
     cd "$_startdir" || die
     touch "$tools_workdir/chromium-${c_ver}-obpatches_done"
 fi
