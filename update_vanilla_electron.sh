@@ -196,7 +196,7 @@ if [ ! -f "$tools_workdir/electron${_e_main}-${e_ver}-electronpatches_done" ]; t
     done
 
     cd "$_bd" || die
-    sed -i'' 's/electron/electronXXX/g' ".gitignore"
+    sed -i'' 's/electron$/electronXXX/g' ".gitignore"
     sed -i'' 's/electron_node/electron_nodeXXX/g' "third_party/.gitignore"
     sed -i'' 's/squirrel.mac/squirrel.macXXX/g' "third_party/.gitignore"
     sed -i'' 's/nan/nanXXX/g' "third_party/.gitignore"

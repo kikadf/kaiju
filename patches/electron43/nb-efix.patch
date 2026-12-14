@@ -1,6 +1,6 @@
-commit 4db23efb98c2a8495f254ec0771977a8eefd1dd9
+commit 04c4ad9ea415b4e248965ddd0a18ed9b3408d910
 Author: kikadf <kikadf.01@gmail.com>
-Date:   Mon Dec 14 13:27:07 2026 +0100
+Date:   Mon Dec 14 17:24:56 2026 +0100
 
     Fix electron patchset
 
@@ -468,23 +468,3 @@ index 13dcfa03fe..8100ac3a24 100644
  #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
  
  #if BUILDFLAG(IS_WIN)
-diff --git a/ui/gtk/gtk_compat.cc b/ui/gtk/gtk_compat.cc
-index 119642ce4d..bcbfa748f3 100644
---- a/ui/gtk/gtk_compat.cc
-+++ b/ui/gtk/gtk_compat.cc
-@@ -82,15 +82,6 @@ void* GetLibGio() {
-   return libgio;
- }
- 
--void* GetLibGdkPixbuf() {
--#if BUILDFLAG(IS_BSD)
--  static void* libgdk_pixbuf = DlOpen("libgdk_pixbuf-2.0.so");
--#else
--  static void* libgdk_pixbuf = DlOpen("libgdk_pixbuf-2.0.so.0");
--#endif
--  return libgdk_pixbuf;
--}
--
- void* GetLibGdk3() {
- #if BUILDFLAG(IS_BSD)
-   static void* libgdk3 = DlOpen("libgdk-3.so");
