@@ -1,8 +1,8 @@
 diff --git a/base/BUILD.gn b/base/BUILD.gn
-index 1c72452138..8554cd3f8a 100644
+index 425cb2ecb2..3da82ccb64 100644
 --- a/base/BUILD.gn
 +++ b/base/BUILD.gn
-@@ -1060,7 +1060,7 @@ component("base") {
+@@ -1072,7 +1072,7 @@ component("base") {
      #"system/sys_info_openbsd.cc",
    ]
  
@@ -11,7 +11,7 @@ index 1c72452138..8554cd3f8a 100644
      sources += [
        "posix/sysctl.cc",
        "posix/sysctl.h",
-@@ -2303,6 +2303,13 @@ component("base") {
+@@ -2314,6 +2314,13 @@ component("base") {
        "process/process_metrics_freebsd.cc",
        "system/sys_info_freebsd.cc",
      ]
@@ -25,7 +25,7 @@ index 1c72452138..8554cd3f8a 100644
    }
  
    # iOS
-@@ -3169,7 +3176,7 @@ buildflag_header("protected_memory_buildflags") {
+@@ -3176,7 +3183,7 @@ buildflag_header("protected_memory_buildflags") {
    header = "protected_memory_buildflags.h"
    header_dir = "base/memory"
  
@@ -50,24 +50,25 @@ index 70adc6f36e..ed7a4ca9ae 100644
  // Need TLS support.
  #define PA_CONFIG_THREAD_CACHE_SUPPORTED() \
 diff --git a/base/allocator/partition_allocator/src/partition_alloc/partition_tls.h b/base/allocator/partition_allocator/src/partition_alloc/partition_tls.h
-index 0093fad69b..13518ee9ff 100644
+index dd7af4f035..17437d4bb4 100644
 --- a/base/allocator/partition_allocator/src/partition_alloc/partition_tls.h
 +++ b/base/allocator/partition_allocator/src/partition_alloc/partition_tls.h
-@@ -65,9 +65,16 @@ constexpr inline size_t kMaxThreadCacheIndex = 1;
- constexpr inline uintptr_t kTombstone = 1;
- constexpr inline uintptr_t kTombstoneMask = ~kTombstone;
- 
+@@ -100,9 +100,17 @@ constexpr inline uintptr_t kTombstoneMask = ~kTombstone;
+ // enforce both `sizeof(ThreadCache) <= kThreadCacheStorageSize` and
+ // `kThreadCacheStorageSize - sizeof(ThreadCache) <= 8`, so any change to
+ // `sizeof(ThreadCache)` triggers a compile-time failure pointing here.
++
 +/* NetBSD doesn't use futex, so ::Lock wraps a pthread_mutex_t
 + * instead of using SpinningMutex. This makes ThreadCache
 + * 32 bytes larger than with SpinningMutex.
 + */
  #if PA_BUILDFLAG(HAS_64_BIT_POINTERS)
  constexpr inline size_t kThreadCacheStorageSize =
-     1512 + (PA_CONFIG(THREAD_CACHE_ALLOC_STATS) ? 896 : 0) +
+     1392 + (PA_BUILDFLAG(ENABLE_PARTITION_LOCK_PRIORITY_INHERITANCE) ? 8 : 0) +
 +#if PA_BUILDFLAG(IS_NETBSD)
 +    32 +
 +#endif
-     ((PA_BUILDFLAG(DCHECKS_ARE_ON) ||
+     ((PA_BUILDFLAG(EXPENSIVE_DCHECKS_ARE_ON) ||
        PA_BUILDFLAG(ENABLE_PARTITION_LOCK_REENTRANCY_CHECK))
           ? 8
 diff --git a/base/allocator/partition_allocator/src/partition_alloc/spinning_mutex.cc b/base/allocator/partition_allocator/src/partition_alloc/spinning_mutex.cc
@@ -216,7 +217,7 @@ index cf7e25f6da..115cb764b6 100644
  #define HAVE_BACKTRACE
  #include <execinfo.h>
 diff --git a/base/features.cc b/base/features.cc
-index d0659c5cfa..0d78e51d6c 100644
+index 76a4c6b223..aa01c00e5e 100644
 --- a/base/features.cc
 +++ b/base/features.cc
 @@ -18,7 +18,7 @@
@@ -228,7 +229,7 @@ index d0659c5cfa..0d78e51d6c 100644
  #include "base/message_loop/message_pump_epoll.h"
  #endif
  
-@@ -271,7 +271,7 @@ void Init() {
+@@ -276,7 +276,7 @@ void Init() {
    FilePath::InitializeFeatures();
    MessagePumpWakeupCounter::InitializeFeatures();
  
@@ -287,10 +288,10 @@ index 3e9eaa7d4a..21ea790d09 100644
    // errors occurred.
    if (!AreKeventValuesValid(&updates[0], count)) {
 diff --git a/base/logging_unittest.cc b/base/logging_unittest.cc
-index 154a627d04..c4d877213c 100644
+index 59b22212b4..0c4636f43f 100644
 --- a/base/logging_unittest.cc
 +++ b/base/logging_unittest.cc
-@@ -584,7 +584,7 @@ void CheckCrashTestSighandler(int, siginfo_t* info, void* context_ptr) {
+@@ -614,7 +614,7 @@ void CheckCrashTestSighandler(int, siginfo_t* info, void* context_ptr) {
    // need the arch-specific boilerplate below, which is inspired by breakpad.
    // At the same time, on OSX, ucontext.h is deprecated but si_addr works fine.
    uintptr_t crash_addr = 0;
@@ -422,7 +423,7 @@ index 482ba5b0f1..9eaa554461 100644
  #endif
    return result;
 diff --git a/base/process/process_iterator.h b/base/process/process_iterator.h
-index f777ddc2db..1e24ccacf9 100644
+index 537482c7ad..619d4cd00d 100644
 --- a/base/process/process_iterator.h
 +++ b/base/process/process_iterator.h
 @@ -25,7 +25,7 @@
@@ -434,7 +435,7 @@ index f777ddc2db..1e24ccacf9 100644
  #include <sys/sysctl.h>
  #elif BUILDFLAG(IS_FREEBSD)
  #include <sys/user.h>
-@@ -113,7 +113,11 @@ class BASE_EXPORT ProcessIterator {
+@@ -118,7 +118,11 @@ class BASE_EXPORT ProcessIterator {
    HANDLE snapshot_;
    bool started_iteration_ = false;
  #elif BUILDFLAG(IS_APPLE) || BUILDFLAG(IS_BSD)
@@ -560,7 +561,7 @@ index 3d83451f3a..b4436b32b3 100644
    return "Solaris";
  #elif BUILDFLAG(IS_FUCHSIA)
 diff --git a/build/config/BUILDCONFIG.gn b/build/config/BUILDCONFIG.gn
-index 1b56732825..4e482a012e 100644
+index 486c57ec8f..649fa0ea6f 100644
 --- a/build/config/BUILDCONFIG.gn
 +++ b/build/config/BUILDCONFIG.gn
 @@ -137,7 +137,7 @@ declare_args() {
@@ -605,10 +606,10 @@ index 1b56732825..4e482a012e 100644
  is_wasm = current_os == "emscripten"
  is_watchos = current_os == "watchos"
 diff --git a/build/config/compiler/BUILD.gn b/build/config/compiler/BUILD.gn
-index a46cc3133f..ca8f1b08a4 100644
+index 2f51b23081..34e6087628 100644
 --- a/build/config/compiler/BUILD.gn
 +++ b/build/config/compiler/BUILD.gn
-@@ -2404,7 +2404,7 @@ config("export_dynamic") {
+@@ -2406,7 +2406,7 @@ config("export_dynamic") {
  #    .o files, instead of just references to .o files in the build directoy
  config("thin_archive") {
    if ((is_apple && use_lld) || (is_linux && !is_clang) || current_os == "aix" ||
@@ -646,10 +647,10 @@ index 5c00dd5ffc..903c135568 100644
        ozone_platform = "x11"
        ozone_platform_wayland = true
 diff --git a/build/config/rust.gni b/build/config/rust.gni
-index d36617d45e..5b8df9e60c 100644
+index ce76adcc84..ceab0bd384 100644
 --- a/build/config/rust.gni
 +++ b/build/config/rust.gni
-@@ -83,7 +83,7 @@ declare_args() {
+@@ -84,7 +84,7 @@ declare_args() {
    # Rust targets to be rebuilt, which allows you to update your toolchain and
    # not break incremental builds.
    rustc_version = exec_script("//build/gn_run_binary.py",
@@ -658,7 +659,7 @@ index d36617d45e..5b8df9e60c 100644
  
    # Whether artifacts produced by the Rust compiler can participate in ThinLTO.
    #
-@@ -251,7 +251,7 @@ if (is_linux || is_chromeos) {
+@@ -252,7 +252,7 @@ if (is_linux || is_chromeos) {
    if (current_cpu == "arm64") {
      rust_abi_target = "aarch64-unknown-linux-gnu"
    } else if (current_cpu == "x86") {
@@ -758,10 +759,10 @@ index def7c150b3..59c5845342 100644
      (host_cpu == "ppc64" || host_cpu == "s390x")) {
    _libclang_path = rust_sysroot_absolute + "/lib64"
 diff --git a/build/toolchain/gcc_toolchain.gni b/build/toolchain/gcc_toolchain.gni
-index 47ae387326..ef675a5acb 100644
+index f784cccdde..fe16a1e7d5 100644
 --- a/build/toolchain/gcc_toolchain.gni
 +++ b/build/toolchain/gcc_toolchain.gni
-@@ -689,6 +689,11 @@ template("single_gcc_toolchain") {
+@@ -648,6 +648,11 @@ template("single_gcc_toolchain") {
        # to link if not properly ordered or grouped.
        link_command += "$start_group_flag @\"$rspfile\" $end_group_flag {{solibs}} {{libs}} $start_group_flag {{rlibs}} $end_group_flag"
  
@@ -859,10 +860,10 @@ index d294d237a3..729a3ea3e6 100644
    }
  
 diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
-index 5379e71edd..2c2f95c561 100644
+index 0d46a00f34..5db72acab2 100644
 --- a/chrome/browser/about_flags.cc
 +++ b/chrome/browser/about_flags.cc
-@@ -975,6 +975,8 @@ const FeatureEntry::FeatureParam kAudioBackendPulseAudio[] = {
+@@ -966,6 +966,8 @@ const FeatureEntry::FeatureParam kAudioBackendPulseAudio[] = {
          { "audio-backend", "pulseaudio" }};
  const FeatureEntry::FeatureParam kAudioBackendSndio[] = {
          { "audio-backend", "sndio" }};
@@ -871,7 +872,7 @@ index 5379e71edd..2c2f95c561 100644
  const FeatureEntry::FeatureParam kAudioBackendAlsa[] = {
          { "audio-backend", "alsa" }};
  const FeatureEntry::FeatureVariation
-@@ -983,6 +985,8 @@ const FeatureEntry::FeatureVariation
+@@ -974,6 +976,8 @@ const FeatureEntry::FeatureVariation
           kAudioBackendPulseAudio, nullptr},
          {"using sndio by default if available",
           kAudioBackendSndio, nullptr},
@@ -881,10 +882,10 @@ index 5379e71edd..2c2f95c561 100644
           kAudioBackendAlsa, nullptr}};
  #endif
 diff --git a/chrome/browser/extensions/api/runtime/chrome_runtime_api_delegate.cc b/chrome/browser/extensions/api/runtime/chrome_runtime_api_delegate.cc
-index e771f9f4a0..d2aedf1357 100644
+index 448e15f918..35094808bc 100644
 --- a/chrome/browser/extensions/api/runtime/chrome_runtime_api_delegate.cc
 +++ b/chrome/browser/extensions/api/runtime/chrome_runtime_api_delegate.cc
-@@ -346,6 +346,8 @@ bool ChromeRuntimeAPIDelegate::GetPlatformInfo(PlatformInfo* info) {
+@@ -350,6 +350,8 @@ bool ChromeRuntimeAPIDelegate::GetPlatformInfo(PlatformInfo* info) {
      info->os = extensions::api::runtime::PlatformOs::kLinux;
    } else if (os == "freebsd") {
      info->os = extensions::api::runtime::PlatformOs::kLinux;
@@ -894,10 +895,10 @@ index e771f9f4a0..d2aedf1357 100644
      info->os = extensions::api::runtime::PlatformOs::kAndroid;
    } else {
 diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
-index 6b43ccd7fd..44ebe344df 100644
+index bb2b2a757b..44b351eb0f 100644
 --- a/chrome/browser/flag_descriptions.h
 +++ b/chrome/browser/flag_descriptions.h
-@@ -8759,6 +8759,8 @@ inline constexpr char kAudioBackendName[] =
+@@ -8778,6 +8778,8 @@ inline constexpr char kAudioBackendName[] =
  inline constexpr char kAudioBackendDescription[] =
  #if BUILDFLAG(IS_OPENBSD)
      "Select the desired audio backend to use. The default is sndio.";
@@ -907,11 +908,11 @@ index 6b43ccd7fd..44ebe344df 100644
      "Select the desired audio backend to use. The default will automatically "
      "enumerate through the supported backends.";
 diff --git a/chrome/common/chrome_paths.cc b/chrome/common/chrome_paths.cc
-index 8b71dece5c..86fbf88b8e 100644
+index 7f80f3e42e..19e8f90f91 100644
 --- a/chrome/common/chrome_paths.cc
 +++ b/chrome/common/chrome_paths.cc
-@@ -54,9 +54,9 @@ std::optional<bool> g_override_using_default_data_directory_for_testing;
- // /usr/share seems like a good choice, see: http://www.pathname.com/fhs/
+@@ -57,9 +57,9 @@ std::optional<bool> g_override_using_default_data_directory_for_testing;
+ // ash::DIR_ARC_DEFAULT_APPS (ash/constants/ash_paths.cc). Keep them in sync.
  const base::FilePath::CharType kFilepathSinglePrefExtensions[] =
  #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
 -    FILE_PATH_LITERAL("/usr/local/share/chromium/extensions");
@@ -922,7 +923,7 @@ index 8b71dece5c..86fbf88b8e 100644
  #endif  // BUILDFLAG(GOOGLE_CHROME_BRANDING)
  
  #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
-@@ -472,9 +472,9 @@ bool PathProvider(int key, base::FilePath* result) {
+@@ -475,9 +475,9 @@ bool PathProvider(int key, base::FilePath* result) {
  #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
        cur = base::FilePath(
            FILE_PATH_LITERAL("/etc/opt/chrome/native-messaging-hosts"));
@@ -1054,7 +1055,7 @@ index 0690b6a83a..9cb31977d7 100644
    info->pid = info->credentials.pid;
  #endif
 diff --git a/components/policy/core/common/cloud/cloud_policy_util.cc b/components/policy/core/common/cloud/cloud_policy_util.cc
-index 88f4a3f177..28b1750c58 100644
+index 3d190eacba..ea979ee79a 100644
 --- a/components/policy/core/common/cloud/cloud_policy_util.cc
 +++ b/components/policy/core/common/cloud/cloud_policy_util.cc
 @@ -43,7 +43,7 @@
@@ -1095,29 +1096,8 @@ index 19cefd39f8..246d398186 100755
    'chrome.win7': ['win'],
  }
  
-diff --git a/components/safe_browsing/content/resources/gen_file_type_proto.py b/components/safe_browsing/content/resources/gen_file_type_proto.py
-index 5536885803..19eb34e4c4 100755
---- a/components/safe_browsing/content/resources/gen_file_type_proto.py
-+++ b/components/safe_browsing/content/resources/gen_file_type_proto.py
-@@ -40,6 +40,7 @@ def PlatformTypes():
-         "linux": download_file_types_pb2.DownloadFileType.PLATFORM_TYPE_LINUX,  # noqa: F821
-         "openbsd": download_file_types_pb2.DownloadFileType.PLATFORM_TYPE_LINUX,  # noqa: F821
-         "freebsd": download_file_types_pb2.DownloadFileType.PLATFORM_TYPE_LINUX,  # noqa: F821
-+        "netbsd": download_file_types_pb2.DownloadFileType.PLATFORM_TYPE_LINUX,  # noqa: F821
-         "mac": download_file_types_pb2.DownloadFileType.PLATFORM_TYPE_MAC,  # noqa: F821
-         "win": download_file_types_pb2.DownloadFileType.PLATFORM_TYPE_WINDOWS,  # noqa: F821
-         # LINT.ThenChange(BUILD.gn:PlatformTypes)
-@@ -194,7 +195,7 @@ class DownloadFileTypeProtoGenerator(BinaryProtoGenerator):
-             '-t',
-             '--type',
-             help='The platform type. One of android, chromeos, '
--            + 'linux, mac, win, openbsd, freebsd',
-+            + 'linux, mac, win, openbsd, freebsd, netbsd',
-         )
- 
-     def AddExtraCommandLineArgsForVirtualEnvRun(self, opts, command):
 diff --git a/components/sync/base/sync_util.cc b/components/sync/base/sync_util.cc
-index 89ffbb65f9..0097b46adf 100644
+index 434a261f12..6b10cd26fe 100644
 --- a/components/sync/base/sync_util.cc
 +++ b/components/sync/base/sync_util.cc
 @@ -58,6 +58,8 @@ std::string GetSystemString() {
@@ -1156,7 +1136,7 @@ index e35f2db520..275b2b9fb4 100644
  #error "unknown os"
  #endif
 diff --git a/content/services/isolated_xr_device/xr_sandbox_hook_linux.h b/content/services/isolated_xr_device/xr_sandbox_hook_linux.h
-index be81f5c7af..56a3d77ea4 100644
+index 3877e9d01e..7ef322faa0 100644
 --- a/content/services/isolated_xr_device/xr_sandbox_hook_linux.h
 +++ b/content/services/isolated_xr_device/xr_sandbox_hook_linux.h
 @@ -9,7 +9,7 @@
@@ -1294,7 +1274,7 @@ index cd623bf515..68f773a8e2 100644
    "system.display": {
      "channel": "stable",
 diff --git a/extensions/common/api/runtime.json b/extensions/common/api/runtime.json
-index cc8d7b3905..63211d2cc1 100644
+index 3ea240bb33..23036af757 100644
 --- a/extensions/common/api/runtime.json
 +++ b/extensions/common/api/runtime.json
 @@ -105,7 +105,8 @@
@@ -1308,10 +1288,10 @@ index cc8d7b3905..63211d2cc1 100644
        },
        {
 diff --git a/media/BUILD.gn b/media/BUILD.gn
-index 7aeeeb79f6..766de8d478 100644
+index 029ec03106..edbf16fd25 100644
 --- a/media/BUILD.gn
 +++ b/media/BUILD.gn
-@@ -110,6 +110,9 @@ config("media_config") {
+@@ -112,6 +112,9 @@ config("media_config") {
    if (use_sndio) {
      defines += [ "USE_SNDIO" ]
    }
@@ -1322,10 +1302,10 @@ index 7aeeeb79f6..766de8d478 100644
  
  # Internal grouping of the configs necessary to support sub-folders having their
 diff --git a/media/audio/BUILD.gn b/media/audio/BUILD.gn
-index 2f82d07cd9..28020131ff 100644
+index a38bfe7476..fe194edb7c 100644
 --- a/media/audio/BUILD.gn
 +++ b/media/audio/BUILD.gn
-@@ -294,7 +294,7 @@ source_set("audio") {
+@@ -296,7 +296,7 @@ source_set("audio") {
      sources += [ "linux/audio_manager_linux.cc" ]
    }
  
@@ -1334,7 +1314,7 @@ index 2f82d07cd9..28020131ff 100644
      sources += [ "sndio/audio_manager_sndio.cc" ]
    }
  
-@@ -308,6 +308,17 @@ source_set("audio") {
+@@ -310,6 +310,17 @@ source_set("audio") {
      ]
     }
  
@@ -1374,7 +1354,7 @@ index ad545ee2ae..d43ed6bb60 100644
        CodecWorkerImpl<VPxWorkerInterface, VPxWorkerImpl, VPxWorker,
                        VPxWorkerStatus, VPX_WORKER_STATUS_NOT_OK,
 diff --git a/media/base/media_switches.cc b/media/base/media_switches.cc
-index 1afa18f1c6..d8d48d65aa 100644
+index 1210dc9d37..b16ced5a21 100644
 --- a/media/base/media_switches.cc
 +++ b/media/base/media_switches.cc
 @@ -293,7 +293,7 @@ const char kMinVideoDecoderOutputBufferSize[] =
@@ -1386,7 +1366,7 @@ index 1afa18f1c6..d8d48d65aa 100644
  // The Alsa device to use when opening an audio input stream.
  const char kAlsaInputDevice[] = "alsa-input-device";
  // The Alsa device to use when opening an audio stream.
-@@ -1546,6 +1546,7 @@ constexpr base::FeatureParam<AudioBackend>::Option
+@@ -1535,6 +1535,7 @@ constexpr base::FeatureParam<AudioBackend>::Option
      kAudioBackendOptions[] = {
          {AudioBackend::kAuto,
           "auto"},
@@ -1394,7 +1374,7 @@ index 1afa18f1c6..d8d48d65aa 100644
          {AudioBackend::kPulseAudio, "pulseaudio"},
          {AudioBackend::kSndio, "sndio"},
          {AudioBackend::kAlsa, "alsa"}};
-@@ -1555,6 +1556,8 @@ const base::FeatureParam<AudioBackend>
+@@ -1544,6 +1545,8 @@ const base::FeatureParam<AudioBackend>
          &kAudioBackend, "audio-backend",
  #if BUILDFLAG(IS_OPENBSD)
          AudioBackend::kSndio,
@@ -1404,7 +1384,7 @@ index 1afa18f1c6..d8d48d65aa 100644
          AudioBackend::kAuto,
  #endif
 diff --git a/media/base/media_switches.h b/media/base/media_switches.h
-index 84e6579ec2..84b291db8d 100644
+index 809f5ec2eb..f12a125b20 100644
 --- a/media/base/media_switches.h
 +++ b/media/base/media_switches.h
 @@ -93,7 +93,7 @@ MEDIA_EXPORT extern const char kMinVideoDecoderOutputBufferSize[];
@@ -1416,7 +1396,7 @@ index 84e6579ec2..84b291db8d 100644
  MEDIA_EXPORT extern const char kAlsaInputDevice[];
  MEDIA_EXPORT extern const char kAlsaOutputDevice[];
  #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) ||
-@@ -482,6 +482,7 @@ enum class AudioBackend {
+@@ -474,6 +474,7 @@ enum class AudioBackend {
    kAuto,
    kPulseAudio,
    kSndio,
@@ -1425,11 +1405,11 @@ index 84e6579ec2..84b291db8d 100644
  };
  
 diff --git a/media/capture/video/linux/fake_v4l2_impl.h b/media/capture/video/linux/fake_v4l2_impl.h
-index 2a5d1d2364..435d2e24bc 100644
+index a711394876..256d36f674 100644
 --- a/media/capture/video/linux/fake_v4l2_impl.h
 +++ b/media/capture/video/linux/fake_v4l2_impl.h
-@@ -9,7 +9,7 @@
- #include <string>
+@@ -6,7 +6,7 @@
+ #define MEDIA_CAPTURE_VIDEO_LINUX_FAKE_V4L2_IMPL_H_
  
  #include "build/build_config.h"
 -#if BUILDFLAG(IS_OPENBSD)
@@ -1438,10 +1418,10 @@ index 2a5d1d2364..435d2e24bc 100644
  typedef __uint32_t __u32;
  #else
 diff --git a/media/capture/video/linux/v4l2_capture_delegate.cc b/media/capture/video/linux/v4l2_capture_delegate.cc
-index 3c4632f81a..60c6740a40 100644
+index 2a3cf9ecae..3c53fd792c 100644
 --- a/media/capture/video/linux/v4l2_capture_delegate.cc
 +++ b/media/capture/video/linux/v4l2_capture_delegate.cc
-@@ -1068,6 +1068,12 @@ void V4L2CaptureDelegate::DoCapture() {
+@@ -1067,6 +1067,12 @@ void V4L2CaptureDelegate::DoCapture() {
        // in older kernels, and stopping and starting the stream gets the camera
        // out of this bad state. Upgrading the kernel is difficult so this is our
        // way out for now.
@@ -1454,7 +1434,7 @@ index 3c4632f81a..60c6740a40 100644
        DLOG(WARNING) << "Restarting camera stream";
        if (!StopStream() || !StartStream())
          return;
-@@ -1075,6 +1081,7 @@ void V4L2CaptureDelegate::DoCapture() {
+@@ -1074,6 +1080,7 @@ void V4L2CaptureDelegate::DoCapture() {
            FROM_HERE,
            base::BindOnce(&V4L2CaptureDelegate::DoCapture, GetWeakPtr()));
        return;
@@ -1476,10 +1456,10 @@ index 6f2a956ca7..7a8d36781d 100644
  #else
  #include <linux/videodev2.h>
 diff --git a/media/capture/video/linux/video_capture_device_factory_v4l2.cc b/media/capture/video/linux/video_capture_device_factory_v4l2.cc
-index 503b78ecd3..e04d3df6e7 100644
+index 91570f9209..9a158c7b19 100644
 --- a/media/capture/video/linux/video_capture_device_factory_v4l2.cc
 +++ b/media/capture/video/linux/video_capture_device_factory_v4l2.cc
-@@ -28,7 +28,7 @@
+@@ -29,7 +29,7 @@
  #include "media/capture/video/linux/v4l2_capture_device_impl.h"
  #include "media/capture/video/linux/video_capture_device_linux.h"
  
@@ -1488,7 +1468,7 @@ index 503b78ecd3..e04d3df6e7 100644
  #include <sys/videoio.h>
  #else
  #include <linux/videodev2.h>
-@@ -43,7 +43,7 @@ bool CompareCaptureDevices(const VideoCaptureDeviceInfo& a,
+@@ -44,7 +44,7 @@ bool CompareCaptureDevices(const VideoCaptureDeviceInfo& a,
    return a.descriptor < b.descriptor;
  }
  
@@ -1497,7 +1477,7 @@ index 503b78ecd3..e04d3df6e7 100644
  // USB VID and PID are both 4 bytes long.
  const size_t kVidPidSize = 4;
  const size_t kMaxInterfaceNameSize = 256;
-@@ -102,7 +102,7 @@ class DevVideoFilePathsDeviceProvider
+@@ -124,7 +124,7 @@ class DevVideoFilePathsDeviceProvider
    }
  
    std::string GetDeviceModelId(const std::string& device_id) override {
@@ -1506,7 +1486,7 @@ index 503b78ecd3..e04d3df6e7 100644
      return std::string();
  #else
      const std::string file_name = ExtractFileNameFromDeviceId(device_id);
-@@ -125,7 +125,7 @@ class DevVideoFilePathsDeviceProvider
+@@ -147,7 +147,7 @@ class DevVideoFilePathsDeviceProvider
    }
  
    std::string GetDeviceDisplayName(const std::string& device_id) override {
@@ -1515,7 +1495,7 @@ index 503b78ecd3..e04d3df6e7 100644
      return std::string();
  #else
      const std::string file_name = ExtractFileNameFromDeviceId(device_id);
-@@ -304,6 +304,11 @@ std::vector<float> VideoCaptureDeviceFactoryV4L2::GetFrameRateList(
+@@ -326,6 +326,11 @@ std::vector<float> VideoCaptureDeviceFactoryV4L2::GetFrameRateList(
          frame_rates.push_back(
              frame_interval.discrete.denominator /
              static_cast<float>(frame_interval.discrete.numerator));
@@ -1541,10 +1521,10 @@ index ec49c07bc7..3d5dbe00ed 100644
  #else
  #include <linux/videodev2.h>
 diff --git a/media/ffmpeg/scripts/build_ffmpeg.py b/media/ffmpeg/scripts/build_ffmpeg.py
-index 25d1954c3e..9705508653 100755
+index 3b0d7685a7..95d29771aa 100755
 --- a/media/ffmpeg/scripts/build_ffmpeg.py
 +++ b/media/ffmpeg/scripts/build_ffmpeg.py
-@@ -45,6 +45,7 @@ ARCH_MAP = {
+@@ -46,6 +46,7 @@ ARCH_MAP = {
      'linux': ['ia32', 'x64', 'noasm-x64', 'arm-neon', 'arm64', 'riscv64'],
      'openbsd': ['x64', 'arm64', 'ia32'],
      'freebsd': ['x64', 'arm64', 'ia32'],
@@ -1552,7 +1532,7 @@ index 25d1954c3e..9705508653 100755
      'mac': ['x64', 'arm64'],
      'win': ['ia32', 'x64', 'arm64'],
  }
-@@ -126,7 +127,7 @@ def PrintAndCheckCall(argv, *args, **kwargs):
+@@ -129,7 +130,7 @@ def PrintAndCheckCall(argv, *args, **kwargs):
  
  
  def GetDsoName(target_os, dso_name, dso_version):
@@ -1561,34 +1541,33 @@ index 25d1954c3e..9705508653 100755
          return 'lib%s.so.%s' % (dso_name, dso_version)
      elif target_os == 'mac':
          return 'lib%s.%s.dylib' % (dso_name, dso_version)
-@@ -477,7 +478,7 @@ def BuildFFmpeg(target_os, target_arch, host_os, host_arch, parallel_jobs,
+@@ -543,7 +544,7 @@ def BuildFFmpeg(
      # removing <sys/sysctl.h> soon, so this is needed to silence a deprecation
      # #warning which will be converted to an error via -Werror.
      # There is also no prctl.h
 -    if target_os in ['linux', 'linux-noasm', 'openbsd', 'freebsd']:
 +    if target_os in ['linux', 'linux-noasm', 'openbsd', 'freebsd', 'netbsd']:
          pre_make_rewrites += [
-             (r'(#define HAVE_SYSCTL [01])',
-              r'#define HAVE_SYSCTL 0 /* \1 -- forced to 0 for Fuchsia */'),
-@@ -614,7 +615,7 @@ def main(argv):
-     configure_args = args[2:]
- 
-     if target_os not in ('android', 'linux', 'linux-noasm', 'mac', 'win',
--                         'all', 'openbsd', 'freebsd'):
-+                         'all', 'openbsd', 'freebsd', 'netbsd'):
+             (
+                 r'(#define HAVE_SYSCTL [01])',
+@@ -734,6 +735,7 @@ def main(argv):
+         'all',
+         'openbsd',
+         'freebsd',
++        'netbsd',
+     ):
          parser.print_help()
          return 1
- 
-@@ -729,7 +730,7 @@ def ConfigureAndBuild(target_arch, target_os, host_os, host_arch,
-             '--optflags="-O2"',
-         ])
+@@ -860,7 +862,7 @@ def ConfigureAndBuild(
+             ]
+         )
  
 -    if target_os in ('linux', 'linux-noasm', 'android', 'openbsd', 'freebsd'):
 +    if target_os in ('linux', 'linux-noasm', 'android', 'openbsd', 'freebsd', 'netbsd'):
          if target_arch == 'x64':
              if target_os == 'android':
-                 configure_flags['Common'].extend([
-@@ -927,7 +928,7 @@ def ConfigureAndBuild(target_arch, target_os, host_os, host_arch,
+                 configure_flags['Common'].extend(
+@@ -1111,7 +1113,7 @@ def ConfigureAndBuild(
          # typically be the system one, so explicitly configure use of Clang's
          # ld.lld, to ensure that things like cross-compilation and LTO work.
          # This does not work for ia32 and is always used on mac.
@@ -1598,10 +1577,10 @@ index 25d1954c3e..9705508653 100755
  
      # Should be run on Mac, unless we're cross-compiling on Linux.
 diff --git a/media/ffmpeg/scripts/robo_lib/config.py b/media/ffmpeg/scripts/robo_lib/config.py
-index e009f714e9..0ea2c3f01f 100644
+index 88a11d99df..a5690cacbd 100644
 --- a/media/ffmpeg/scripts/robo_lib/config.py
 +++ b/media/ffmpeg/scripts/robo_lib/config.py
-@@ -200,7 +200,7 @@ class RoboConfiguration:
+@@ -223,7 +223,7 @@ class RoboConfiguration:
              self._host_architecture = "ia32"
          elif platform.machine() == "x86_64" or platform.machine() == "AMD64" or platform.machine() == "amd64":
              self._host_architecture = "x64"
@@ -1610,7 +1589,7 @@ index e009f714e9..0ea2c3f01f 100644
              self._host_architecture = "arm64"
          elif platform.machine() == "mips32":
              self._host_architecture = "mipsel"
-@@ -227,6 +227,8 @@ class RoboConfiguration:
+@@ -250,6 +250,8 @@ class RoboConfiguration:
              self._host_operating_system = "openbsd"
          elif platform.system() == "FreeBSD":
              self._host_operating_system = "freebsd"
@@ -1620,10 +1599,10 @@ index e009f714e9..0ea2c3f01f 100644
              raise ValueError(f"Unsupported platform: {platform.system()}")
  
 diff --git a/media/media_options.gni b/media/media_options.gni
-index bcdffc1efa..3f9fd9bfb8 100644
+index b638328d73..c4a98d1577 100644
 --- a/media/media_options.gni
 +++ b/media/media_options.gni
-@@ -220,6 +220,9 @@ declare_args() {
+@@ -226,6 +226,9 @@ declare_args() {
    # Enable runtime selection of sndio(7)
    use_sndio = false
  
@@ -1701,7 +1680,7 @@ index ab387a2b34..c0c728f60d 100644
    *remote_endpoint = PlatformHandle(base::ScopedFD(fds[1]));
    DCHECK(local_endpoint->is_valid());
 diff --git a/mojo/public/cpp/platform/socket_utils_posix.cc b/mojo/public/cpp/platform/socket_utils_posix.cc
-index 4e70977d2a..6490a25129 100644
+index 607681ffb9..32b06f91ca 100644
 --- a/mojo/public/cpp/platform/socket_utils_posix.cc
 +++ b/mojo/public/cpp/platform/socket_utils_posix.cc
 @@ -26,7 +26,7 @@ bool IsRecoverableError() {
@@ -1714,10 +1693,10 @@ index 4e70977d2a..6490a25129 100644
    gid_t socket_gid;
    if (getpeereid(fd, &socket_euid, &socket_gid) < 0) {
 diff --git a/mojo/public/tools/bindings/mojom.gni b/mojo/public/tools/bindings/mojom.gni
-index 81f413e1ed..ec45ecda95 100644
+index 7a53e400f0..2b26c5087b 100644
 --- a/mojo/public/tools/bindings/mojom.gni
 +++ b/mojo/public/tools/bindings/mojom.gni
-@@ -785,6 +785,11 @@ template("mojom") {
+@@ -777,6 +777,11 @@ template("mojom") {
        enabled_features += [ "is_bsd" ]
      }
  
@@ -1967,10 +1946,10 @@ index eac61993c4..28a6e43a22 100644
  #endif
    base::AtExitManager exit_manager;
 diff --git a/sandbox/policy/BUILD.gn b/sandbox/policy/BUILD.gn
-index c4c7186c6c..b49325e46e 100644
+index f9ddb2a030..a0e99480b9 100644
 --- a/sandbox/policy/BUILD.gn
 +++ b/sandbox/policy/BUILD.gn
-@@ -135,6 +135,17 @@ component("policy") {
+@@ -139,6 +139,17 @@ component("policy") {
      ]
      libs = [ "util" ]
    }
@@ -2396,7 +2375,7 @@ index 9fcdf90799..b4e630e587 100644
      {
  #if defined(__FreeBSD__)
 diff --git a/third_party/angle/src/gpu_info_util/SystemInfo_x11.cpp b/third_party/angle/src/gpu_info_util/SystemInfo_x11.cpp
-index 1003383017..25e0ca6e7c 100644
+index c8d66c384a..0b36553eda 100644
 --- a/third_party/angle/src/gpu_info_util/SystemInfo_x11.cpp
 +++ b/third_party/angle/src/gpu_info_util/SystemInfo_x11.cpp
 @@ -8,7 +8,7 @@
@@ -2453,10 +2432,10 @@ index 6246e248f0..cf4314635c 100755
  
  
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index e7cb4a18fd..97b411eef4 100644
+index 5724241bdf..cbfa9a7038 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-@@ -504,7 +504,7 @@
+@@ -514,7 +514,7 @@
          "default": "",
        },
        origin_trial_feature_name: "AIPromptAPIParams",
@@ -2465,7 +2444,7 @@ index e7cb4a18fd..97b411eef4 100644
        origin_trial_allows_third_party: true,
      },
      {
-@@ -536,7 +536,7 @@
+@@ -546,7 +546,7 @@
          "default": "",
        },
        origin_trial_feature_name: "AIProofreaderAPI",
@@ -2474,7 +2453,7 @@ index e7cb4a18fd..97b411eef4 100644
        origin_trial_allows_third_party: true,
        base_feature_status: "enabled",
        copied_from_base_feature_if: "overridden",
-@@ -551,7 +551,7 @@
+@@ -561,7 +561,7 @@
          "default": "",
        },
        origin_trial_feature_name: "AIRewriterAPI",
@@ -2483,7 +2462,7 @@ index e7cb4a18fd..97b411eef4 100644
        origin_trial_allows_third_party: true,
        base_feature_status: "enabled",
        copied_from_base_feature_if: "overridden",
-@@ -594,7 +594,7 @@
+@@ -604,7 +604,7 @@
          "default": "",
        },
        origin_trial_feature_name: "AIWriterAPI",
@@ -2492,7 +2471,7 @@ index e7cb4a18fd..97b411eef4 100644
        origin_trial_allows_third_party: true,
        base_feature_status: "enabled",
        copied_from_base_feature_if: "overridden",
-@@ -743,7 +743,7 @@
+@@ -759,7 +759,7 @@
        name: "AppTitle",
        status: "experimental",
        origin_trial_feature_name: "AppTitle",
@@ -2501,7 +2480,7 @@ index e7cb4a18fd..97b411eef4 100644
        base_feature: "WebAppEnableAppTitle",
      },
      {
-@@ -1576,7 +1576,7 @@
+@@ -1608,7 +1608,7 @@
        name: "CSPHashesV1",
        base_feature: "none",
        origin_trial_feature_name: "CSPExtendedScriptSrcHashes",
@@ -2510,7 +2489,7 @@ index e7cb4a18fd..97b411eef4 100644
        status: "experimental",
        public: true,
      },
-@@ -2619,7 +2619,7 @@
+@@ -2678,7 +2678,7 @@
        name: "DocumentIsolationPolicy",
        status: "experimental",
        origin_trial_feature_name: "DocumentIsolationPolicy",
@@ -2519,7 +2498,7 @@ index e7cb4a18fd..97b411eef4 100644
        base_feature: "none",
      },
      {
-@@ -2850,7 +2850,7 @@
+@@ -2903,7 +2903,7 @@
        public: true,
        origin_trial_feature_name: "EmailVerificationProtocol",
        origin_trial_allows_third_party: true,
@@ -2528,7 +2507,7 @@ index e7cb4a18fd..97b411eef4 100644
        status: "experimental",
        base_feature: "none",
        browser_process_read_access: true,
-@@ -3057,7 +3057,7 @@
+@@ -3123,7 +3123,7 @@
        base_feature: "none",
        public: true,
        origin_trial_feature_name: "FedCmMultipleIdentityProviders",
@@ -2537,7 +2516,7 @@ index e7cb4a18fd..97b411eef4 100644
        origin_trial_allows_third_party: true,
      },
      {
-@@ -7126,7 +7126,7 @@
+@@ -7223,7 +7223,7 @@
        name: "UnrestrictedSharedArrayBuffer",
        base_feature: "none",
        origin_trial_feature_name: "UnrestrictedSharedArrayBuffer",
@@ -2546,7 +2525,7 @@ index e7cb4a18fd..97b411eef4 100644
      },
      // Enables using policy-controlled feature "usb-unrestricted" to allow
      // isolated context to access protected USB interface classes and to
-@@ -7372,7 +7372,7 @@
+@@ -7484,7 +7484,7 @@
      {
        name: "WebAppScopeExtensions",
        origin_trial_feature_name: "WebAppScopeExtensions",
@@ -2556,10 +2535,10 @@ index e7cb4a18fd..97b411eef4 100644
        base_feature: "none",
      },
 diff --git a/third_party/blink/renderer/platform/wtf/stack_util.cc b/third_party/blink/renderer/platform/wtf/stack_util.cc
-index c84ab4e638..4b6ef083db 100644
+index 0967f86a3e..0a71eadf19 100644
 --- a/third_party/blink/renderer/platform/wtf/stack_util.cc
 +++ b/third_party/blink/renderer/platform/wtf/stack_util.cc
-@@ -24,8 +24,12 @@ extern "C" void* __libc_stack_end;  // NOLINT
+@@ -31,8 +31,12 @@ extern "C" void* __libc_stack_end;  // NOLINT
  
  #if BUILDFLAG(IS_BSD)
  #include <sys/signal.h>
@@ -2572,8 +2551,8 @@ index c84ab4e638..4b6ef083db 100644
  
  namespace blink {
  
-@@ -39,7 +43,8 @@ size_t GetUnderestimatedStackSize() {
- // correctly for the main thread.
+@@ -82,7 +86,8 @@ size_t GetUnderestimatedStackSize() {
+   // correctly for the main thread.
  
  #elif BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || \
 -    BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_FREEBSD) || BUILDFLAG(IS_FUCHSIA)
@@ -2582,7 +2561,7 @@ index c84ab4e638..4b6ef083db 100644
    // pthread_getattr_np() can fail if the thread is not invoked by
    // pthread_create() (e.g., the main thread of blink_unittests).
    // If so, a conservative size estimate is returned.
-@@ -60,7 +65,7 @@ size_t GetUnderestimatedStackSize() {
+@@ -103,7 +108,7 @@ size_t GetUnderestimatedStackSize() {
      pthread_attr_destroy(&attr);
      return size;
    }
@@ -2591,7 +2570,7 @@ index c84ab4e638..4b6ef083db 100644
    pthread_attr_destroy(&attr);
  #endif
  
-@@ -114,7 +119,7 @@ thread_local void* thread_stack_start = nullptr;
+@@ -161,7 +166,7 @@ thread_local void* thread_stack_start = nullptr;
  
  void* GetStackStartImpl() {
  #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID) || \
@@ -2600,7 +2579,7 @@ index c84ab4e638..4b6ef083db 100644
    pthread_attr_t attr;
    int error;
  #if BUILDFLAG(IS_FREEBSD)
-@@ -132,7 +137,7 @@ void* GetStackStartImpl() {
+@@ -179,7 +184,7 @@ void* GetStackStartImpl() {
      // SAFETY: Computation on the results of pthread_attr_getstack().
      return UNSAFE_BUFFERS(reinterpret_cast<uint8_t*>(base) + size);
    }
@@ -2829,6 +2808,18 @@ index 95c6624232..646b1af25b 100644
    tsc_binary = "//third_party/typescript/linux-amd64/src/lib/tsc"
  } else if (host_os == "win") {
    tsc_binary = "//third_party/typescript/windows-amd64/src/lib/tsc.exe"
+diff --git a/third_party/devtools-frontend/src/third_party/node/node_path.py b/third_party/devtools-frontend/src/third_party/node/node_path.py
+index 186f80ef59..1a35beba00 100755
+--- a/third_party/devtools-frontend/src/third_party/node/node_path.py
++++ b/third_party/devtools-frontend/src/third_party/node/node_path.py
+@@ -31,6 +31,7 @@ def GetBinaryPath():
+         'Linux': ('linux', 'node-linux-x64', 'bin', 'node'),
+         'OpenBSD': ('openbsd', 'node-openbsd', 'bin', 'node'),
+         'FreeBSD': ('freebsd', 'node-freebsd', 'bin', 'node'),
++        'NetBSD': ('netbsd', 'node-netbsd', 'bin', 'node'),
+         'Windows': ('win', 'node.exe'),
+     }[platform.system()]
+     devtools_checkout_path = os.path.join(os.path.dirname(__file__), *relative)
 diff --git a/third_party/devtools-frontend/src/third_party/typescript/typescript.py b/third_party/devtools-frontend/src/third_party/typescript/typescript.py
 index f2b0cd7416..64f52b051b 100644
 --- a/third_party/devtools-frontend/src/third_party/typescript/typescript.py
@@ -3433,7 +3424,7 @@ index 8dd6d5c652..df7f87c776 100644
  #elif defined(SK_BUILD_FOR_WIN)
  #include <malloc.h>
 diff --git a/third_party/skia/src/ports/SkOSFile_posix.cpp b/third_party/skia/src/ports/SkOSFile_posix.cpp
-index bd07163beb..4eca178abf 100644
+index 73c46f5f5d..b3a198985e 100644
 --- a/third_party/skia/src/ports/SkOSFile_posix.cpp
 +++ b/third_party/skia/src/ports/SkOSFile_posix.cpp
 @@ -25,7 +25,7 @@
@@ -3535,19 +3526,6 @@ index 7b5a091b18..77eb5a3243 100644
  	fd_ = memfd_create(name, MFD_CLOEXEC);
  #else
  	fd_ = syscall(__NR_memfd_create, name, MFD_CLOEXEC);
-diff --git a/third_party/swiftshader/third_party/llvm-subzero/build/Linux/include/llvm/Config/config.h b/third_party/swiftshader/third_party/llvm-subzero/build/Linux/include/llvm/Config/config.h
-index 0273412853..8bf40adcd1 100644
---- a/third_party/swiftshader/third_party/llvm-subzero/build/Linux/include/llvm/Config/config.h
-+++ b/third_party/swiftshader/third_party/llvm-subzero/build/Linux/include/llvm/Config/config.h
-@@ -188,7 +188,7 @@
- #define HAVE_REALPATH 1
- 
- /* Define to 1 if you have the `sbrk' function. */
--#if defined(__OpenBSD__)
-+#if defined(__OpenBSD__) || defined(__NetBSD__)
- #define HAVE_SBRK 1
- #endif
- 
 diff --git a/third_party/swiftshader/third_party/marl/src/memory.cpp b/third_party/swiftshader/third_party/marl/src/memory.cpp
 index abecf15baf..3b8e460c9b 100644
 --- a/third_party/swiftshader/third_party/marl/src/memory.cpp
@@ -3644,7 +3622,7 @@ index a08dcb844c..d350fbc5a0 100755
    }[platform.system()]))
  
 diff --git a/third_party/vulkan-loader/src/BUILD.gn b/third_party/vulkan-loader/src/BUILD.gn
-index 3476b010dc..28451c9b8c 100644
+index acf7b13b2b..20104250c0 100644
 --- a/third_party/vulkan-loader/src/BUILD.gn
 +++ b/third_party/vulkan-loader/src/BUILD.gn
 @@ -53,11 +53,11 @@ config("vulkan_internal_config") {
@@ -3664,13 +3642,13 @@ index 3476b010dc..28451c9b8c 100644
    }
    if (is_apple && !vulkan_loader_shared) {
 diff --git a/third_party/vulkan-loader/src/loader/loader_environment.c b/third_party/vulkan-loader/src/loader/loader_environment.c
-index bde33ce31c..f31c19f845 100644
+index bd59d49a32..e3ad98cb3d 100644
 --- a/third_party/vulkan-loader/src/loader/loader_environment.c
 +++ b/third_party/vulkan-loader/src/loader/loader_environment.c
-@@ -49,7 +49,7 @@ char *loader_getenv(const char *name, const struct loader_instance *inst) {
+@@ -49,7 +49,7 @@ char* loader_getenv(const char* name, const struct loader_instance* inst) {
  }
  
- char *loader_secure_getenv(const char *name, const struct loader_instance *inst) {
+ char* loader_secure_getenv(const char* name, const struct loader_instance* inst) {
 -#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__)
 +#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
      // Apple does not appear to have a secure getenv implementation.
@@ -3690,7 +3668,7 @@ index eb86c3c3ed..f444ad6e7e 100644
  
  #if defined(__APPLE__)
 diff --git a/third_party/vulkan-validation-layers/src/layers/vulkan/generated/vk_function_pointers.cpp b/third_party/vulkan-validation-layers/src/layers/vulkan/generated/vk_function_pointers.cpp
-index 4e09b5c943..5262fa3cff 100644
+index 9b28a2d046..3992f25abd 100644
 --- a/third_party/vulkan-validation-layers/src/layers/vulkan/generated/vk_function_pointers.cpp
 +++ b/third_party/vulkan-validation-layers/src/layers/vulkan/generated/vk_function_pointers.cpp
 @@ -53,7 +53,8 @@ static void *get_proc_address(dl_handle library, const char *name) {
@@ -3718,7 +3696,7 @@ index 13ecec25c3..2f2b7a9ea6 100644
  
  #if defined(__APPLE__)
 diff --git a/third_party/wayland/BUILD.gn b/third_party/wayland/BUILD.gn
-index b59c7c052d..0c24b1900a 100644
+index 0ef2d6ac1e..5584a55807 100644
 --- a/third_party/wayland/BUILD.gn
 +++ b/third_party/wayland/BUILD.gn
 @@ -62,7 +62,7 @@ if (!use_system_libwayland) {
@@ -4015,10 +3993,10 @@ index 9d0da5fff6..d94701767f 100644
      }
    },
 diff --git a/tools/rust/build_crubit.py b/tools/rust/build_crubit.py
-index 749e3ef5cd..2df1079c5a 100755
+index 6b7e50c001..de38993c29 100755
 --- a/tools/rust/build_crubit.py
 +++ b/tools/rust/build_crubit.py
-@@ -127,7 +127,7 @@ CMAKE_STAMP_FILENAME = 'build_crubit_stamp'
+@@ -118,7 +118,7 @@ CMAKE_STAMP_FILENAME = 'build_crubit_stamp'
  
  IS_WIN = sys.platform == 'win32'
  IS_MAC = sys.platform == 'darwin'
@@ -4028,10 +4006,10 @@ index 749e3ef5cd..2df1079c5a 100755
  
  def GetCrubitCxxFlags():
 diff --git a/tools/variations/fieldtrial_to_struct.py b/tools/variations/fieldtrial_to_struct.py
-index 8ce43e2a58..6520011590 100755
+index 97fe2dad60..b0778a0b8e 100755
 --- a/tools/variations/fieldtrial_to_struct.py
 +++ b/tools/variations/fieldtrial_to_struct.py
-@@ -33,6 +33,7 @@ _platforms = [
+@@ -34,6 +34,7 @@ _platforms = [
    'windows',
    'openbsd',
    'freebsd',
@@ -4094,7 +4072,7 @@ index ffbe56813c..6e5d2a93c0 100755
 -    subprocess.check_call([args.path, args.input, "-o", args.output])
 +    subprocess.check_call([args.path + "/moc", args.input, "-o", args.output])
 diff --git a/ui/webui/webui_features.gni b/ui/webui/webui_features.gni
-index 8a34bfc1f2..51c6c5b1a3 100644
+index bbb5cecf6e..a7ee323417 100644
 --- a/ui/webui/webui_features.gni
 +++ b/ui/webui/webui_features.gni
 @@ -56,13 +56,13 @@ if (enable_cast_receiver || is_cast_android || is_castos) {
@@ -4114,10 +4092,10 @@ index 8a34bfc1f2..51c6c5b1a3 100644
  
    declare_args() {
 diff --git a/v8/BUILD.gn b/v8/BUILD.gn
-index 3371990a22..9991fd288b 100644
+index a5e5bf2218..08920efab4 100644
 --- a/v8/BUILD.gn
 +++ b/v8/BUILD.gn
-@@ -1153,6 +1153,7 @@ external_v8_defines = [
+@@ -1162,6 +1162,7 @@ external_v8_defines = [
    "V8_TARGET_OS_CHROMEOS",
    "V8_TARGET_OS_OPENBSD",
    "V8_TARGET_OS_FREEBSD",
@@ -4125,7 +4103,7 @@ index 3371990a22..9991fd288b 100644
    "V8_TARGET_ARCH_ARM64",
    "V8_TARGET_ARCH_PPC64",
    "V8_TARGET_ARCH_MIPS64",
-@@ -1252,6 +1253,9 @@ if (target_os == "android") {
+@@ -1261,6 +1262,9 @@ if (target_os == "android") {
  } else if (target_os == "freebsd") {
    enabled_external_v8_defines += [ "V8_HAVE_TARGET_OS" ]
    enabled_external_v8_defines += [ "V8_TARGET_OS_FREEBSD" ]
@@ -4135,7 +4113,7 @@ index 3371990a22..9991fd288b 100644
  }
  
  # Some V8_TARGET_ARCH_ defines that affect Api constants (see usages of
-@@ -2544,7 +2548,7 @@ if (v8_use_metagen) {
+@@ -2560,7 +2564,7 @@ if (v8_use_metagen) {
  
    # The clang toolchain's resource dir contains builting headers
    # include/{stddef.h,stdarg.h,...}.
@@ -4144,7 +4122,7 @@ index 3371990a22..9991fd288b 100644
  
    # The headers are parsed with v8_base_without_compiler's flags.
    _metagen_flags_target = ":v8_base_without_compiler"
-@@ -3205,6 +3209,23 @@ if (v8_use_checked_in_generated_headers) {
+@@ -3221,6 +3225,23 @@ if (v8_use_checked_in_generated_headers) {
    }
  }
  
@@ -4168,7 +4146,7 @@ index 3371990a22..9991fd288b 100644
  # Template to generate different V8 snapshots based on different runtime flags.
  # Can be invoked with run_mksnapshot(<name>). The target will resolve to
  # run_mksnapshot_<name>. If <name> is "default", no file suffixes will be used.
-@@ -3224,7 +3245,11 @@ template("run_mksnapshot") {
+@@ -3240,7 +3261,11 @@ template("run_mksnapshot") {
    }
  
    action("run_mksnapshot_" + name) {
@@ -4181,7 +4159,7 @@ index 3371990a22..9991fd288b 100644
      if (v8_verify_deterministic_mksnapshot) {
        # We archive the snapshot executable when verifying snapshot
        # determinism to ease debugging.
-@@ -5629,7 +5654,7 @@ v8_header_set("v8_internal_headers") {
+@@ -5639,7 +5664,7 @@ v8_header_set("v8_internal_headers") {
        # iOS Xcode simulator builds run on an x64 target. iOS and macOS are both
        # based on Darwin and thus POSIX-compliant to a similar degree.
        if (is_linux || is_chromeos || is_mac || is_ios ||
@@ -4190,7 +4168,7 @@ index 3371990a22..9991fd288b 100644
          sources += [ "src/trap-handler/handler-inside-posix.h" ]
        } else if (is_win) {
          sources += [ "src/trap-handler/handler-inside-win.h" ]
-@@ -7169,7 +7194,7 @@ v8_cluster_source_set("v8_base_without_compiler") {
+@@ -7175,7 +7200,7 @@ v8_cluster_source_set("v8_base_without_compiler") {
        # iOS Xcode simulator builds run on an x64 target. iOS and macOS are both
        # based on Darwin and thus POSIX-compliant to a similar degree.
        if (is_linux || is_chromeos || is_mac || is_ios ||
@@ -4199,7 +4177,7 @@ index 3371990a22..9991fd288b 100644
          sources += [
            "src/trap-handler/handler-inside-posix.cc",
            "src/trap-handler/handler-outside-posix.cc",
-@@ -7912,6 +7937,15 @@ v8_component("v8_libbase") {
+@@ -7933,6 +7958,15 @@ v8_component("v8_libbase") {
        "src/base/platform/platform-openbsd.cc",
      ]
      libs = [ "execinfo" ]
@@ -4216,10 +4194,10 @@ index 3371990a22..9991fd288b 100644
      sources += [
        "src/base/debug/stack_trace_posix.cc",
 diff --git a/v8/gni/v8.gni b/v8/gni/v8.gni
-index d907f331ca..84551f63d0 100644
+index cf69eda1bc..106a39c5a6 100644
 --- a/v8/gni/v8.gni
 +++ b/v8/gni/v8.gni
-@@ -364,7 +364,7 @@ is_drumbrake_supported =
+@@ -369,7 +369,7 @@ is_drumbrake_supported =
      (v8_current_cpu == "x64" || v8_current_cpu == "arm64" ||
       v8_current_cpu == "riscv64") &&
      (target_os == "win" || target_os == "linux" || target_os == "mac" ||
@@ -4229,7 +4207,7 @@ index d907f331ca..84551f63d0 100644
  # Turbofan is enabled by default, except in lite mode.
  if (v8_enable_turbofan == "") {
 diff --git a/v8/include/v8config.h b/v8/include/v8config.h
-index 1a6ed02421..83a3d20758 100644
+index ccc9304b3b..972954a7f5 100644
 --- a/v8/include/v8config.h
 +++ b/v8/include/v8config.h
 @@ -209,6 +209,7 @@ path. Add it with -I<path> to the command line
@@ -4267,10 +4245,10 @@ index 1a6ed02421..83a3d20758 100644
       && !defined(__OpenBSD__)                          /* not on OpenBSD */    \
 +     && !defined(__NetBSD__)                           /* not on NetBSD */     \
       && !defined(COMPONENT_BUILD)                      /* no component build */\
+      && !defined(V8_DISABLE_PRESERVE_MOST)             /* embedder opt-out */  \
       && __clang_major__ >= 17                          /* clang >= 17 */
- # define V8_HAS_ATTRIBUTE_PRESERVE_MOST (__has_attribute(preserve_most))
 diff --git a/v8/src/api/api.cc b/v8/src/api/api.cc
-index c74c5e0d5c..d17bae0f11 100644
+index 61db060605..f0bf2782b8 100644
 --- a/v8/src/api/api.cc
 +++ b/v8/src/api/api.cc
 @@ -176,7 +176,7 @@
@@ -4282,7 +4260,7 @@ index c74c5e0d5c..d17bae0f11 100644
  #include <signal.h>
  #include <unistd.h>
  
-@@ -6578,7 +6578,7 @@ bool v8::V8::Initialize(const int build_config) {
+@@ -6599,7 +6599,7 @@ bool v8::V8::Initialize(const int build_config) {
    return true;
  }
  
@@ -4337,7 +4315,7 @@ index 69c506c40a..ecf245ea12 100644
  
  std::optional<OS::MemoryRange> OS::GetFirstFreeMemoryRangeWithin(
 diff --git a/v8/src/base/platform/platform-posix.cc b/v8/src/base/platform/platform-posix.cc
-index a1d0f400e4..fc58ec79b4 100644
+index b2ce5e6ad8..c1841f1945 100644
 --- a/v8/src/base/platform/platform-posix.cc
 +++ b/v8/src/base/platform/platform-posix.cc
 @@ -78,8 +78,10 @@
@@ -4360,7 +4338,7 @@ index a1d0f400e4..fc58ec79b4 100644
  // static
  void* OS::GetRandomMmapAddr() {
    return nullptr;
-@@ -1242,7 +1244,11 @@ Thread::Thread(const Options& options)
+@@ -1243,7 +1245,11 @@ Thread::Thread(const Options& options)
        stack_size_(options.stack_size()),
        priority_(options.priority()),
        start_semaphore_(nullptr) {
@@ -4372,7 +4350,7 @@ index a1d0f400e4..fc58ec79b4 100644
    if (stack_size_ > 0) stack_size_ = std::max(stack_size_, min_stack_size);
    set_name(options.name());
  }
-@@ -1257,7 +1263,7 @@ static void SetThreadName(const char* name) {
+@@ -1258,7 +1264,7 @@ static void SetThreadName(const char* name) {
    pthread_set_name_np(pthread_self(), name);
  #elif V8_OS_NETBSD
    static_assert(Thread::kMaxThreadNameLength <= PTHREAD_MAX_NAMELEN_NP);
@@ -4381,7 +4359,7 @@ index a1d0f400e4..fc58ec79b4 100644
  #elif V8_OS_DARWIN
    // pthread_setname_np is only available in 10.6 or later, so test
    // for it at runtime.
-@@ -1434,7 +1440,7 @@ void Thread::SetThreadLocal(LocalStorageKey key, void* value) {
+@@ -1435,7 +1441,7 @@ void Thread::SetThreadLocal(LocalStorageKey key, void* value) {
  // keep this version in POSIX as most Linux-compatible derivatives will
  // support it. MacOS and FreeBSD are different here.
  #if !defined(V8_OS_FREEBSD) && !defined(V8_OS_DARWIN) && !defined(_AIX) && \

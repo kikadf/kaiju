@@ -39,10 +39,12 @@ if [ "$2" = "-f" ]; then
     echo "Use base patcheset from FreeBSD ports tree"
     c_base="freebsd"
     c_base_os="FreeBSD"
+    c_patchdir="files"
 else
     echo "Use base patcheset from OpenBSD ports tree"
     c_base="openbsd"
     c_base_os="OpenBSD"
+    c_patchdir="patches"
 fi
 
 c_tarball_url="https://commondatastorage.googleapis.com/chromium-browser-official"
@@ -124,8 +126,8 @@ if [ ! -f "$tools_workdir/chromium-${c_ver}-obpatches_done" ]; then
         git pull || die "${c_base}-ports update: "
         cd ..
     fi
-    if [ -d "${c_base}-ports/www/chromium/patches" ]; then
-        p_dir="../${c_base}-ports/www/chromium/patches"
+    if [ -d "${c_base}-ports/www/chromium/${c_patchdir}" ]; then
+        p_dir="../${c_base}-ports/www/chromium/${c_patchdir}"
     else
         echo "Error: not found ${c_base} ports tree"
         exit 1
