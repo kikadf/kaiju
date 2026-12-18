@@ -50,23 +50,22 @@ index 70adc6f36e..ed7a4ca9ae 100644
  // Need TLS support.
  #define PA_CONFIG_THREAD_CACHE_SUPPORTED() \
 diff --git a/base/allocator/partition_allocator/src/partition_alloc/partition_tls.h b/base/allocator/partition_allocator/src/partition_alloc/partition_tls.h
-index dd7af4f035..17437d4bb4 100644
+index dd7af4f035..841cae96cc 100644
 --- a/base/allocator/partition_allocator/src/partition_alloc/partition_tls.h
 +++ b/base/allocator/partition_allocator/src/partition_alloc/partition_tls.h
-@@ -100,9 +100,17 @@ constexpr inline uintptr_t kTombstoneMask = ~kTombstone;
+@@ -100,9 +100,16 @@ constexpr inline uintptr_t kTombstoneMask = ~kTombstone;
  // enforce both `sizeof(ThreadCache) <= kThreadCacheStorageSize` and
  // `kThreadCacheStorageSize - sizeof(ThreadCache) <= 8`, so any change to
  // `sizeof(ThreadCache)` triggers a compile-time failure pointing here.
 +
-+/* NetBSD doesn't use futex, so ::Lock wraps a pthread_mutex_t
-+ * instead of using SpinningMutex. This makes ThreadCache
-+ * 32 bytes larger than with SpinningMutex.
-+ */
++// NetBSD doesn't use futex, so SpinningMutex wraps a pthread_mutex_t.
++// This makes ThreadCache 40 bytes larger than with futex.
++
  #if PA_BUILDFLAG(HAS_64_BIT_POINTERS)
  constexpr inline size_t kThreadCacheStorageSize =
      1392 + (PA_BUILDFLAG(ENABLE_PARTITION_LOCK_PRIORITY_INHERITANCE) ? 8 : 0) +
 +#if PA_BUILDFLAG(IS_NETBSD)
-+    32 +
++    40 +
 +#endif
      ((PA_BUILDFLAG(EXPENSIVE_DCHECKS_ARE_ON) ||
        PA_BUILDFLAG(ENABLE_PARTITION_LOCK_REENTRANCY_CHECK))
@@ -907,6 +906,31 @@ index bb2b2a757b..44b351eb0f 100644
  #elif BUILDFLAG(IS_FREEBSD)
      "Select the desired audio backend to use. The default will automatically "
      "enumerate through the supported backends.";
+diff --git a/chrome/browser/notifications/notification_platform_bridge_linux.cc b/chrome/browser/notifications/notification_platform_bridge_linux.cc
+index 3fc7e6c165..ef2cc3a69a 100644
+--- a/chrome/browser/notifications/notification_platform_bridge_linux.cc
++++ b/chrome/browser/notifications/notification_platform_bridge_linux.cc
+@@ -6,6 +6,9 @@
+ 
+ #include <fcntl.h>
+ #include <sys/mman.h>
++#if BUILDFLAG(IS_NETBSD)
++#include <sys/param.h>
++#endif
+ 
+ #include <algorithm>
+ #include <cstdint>
+@@ -363,7 +366,9 @@ NotificationResources WriteNotificationResourceFiles(
+   result.has_icon = WriteImageFile(icon, dir_path.Append("icon.png"));
+   result.has_image = WriteImageFile(image, dir_path.Append("image.png"));
+   // XXX
+-#if !BUILDFLAG(IS_OPENBSD)
++  // On NetBSD memfd_create(2) is available from 11.0
++#if !BUILDFLAG(IS_OPENBSD) && \
++    (!BUILDFLAG(IS_NETBSD) || __NetBSD_Version__ >= 1100000000)
+   if (result.has_icon) {
+     result.icon_bytes = icon;
+     if (icon && icon->size() > 0) {
 diff --git a/chrome/common/chrome_paths.cc b/chrome/common/chrome_paths.cc
 index 7f80f3e42e..19e8f90f91 100644
 --- a/chrome/common/chrome_paths.cc
@@ -1456,7 +1480,7 @@ index 6f2a956ca7..7a8d36781d 100644
  #else
  #include <linux/videodev2.h>
 diff --git a/media/capture/video/linux/video_capture_device_factory_v4l2.cc b/media/capture/video/linux/video_capture_device_factory_v4l2.cc
-index 91570f9209..9a158c7b19 100644
+index 91570f9209..8e19f4c457 100644
 --- a/media/capture/video/linux/video_capture_device_factory_v4l2.cc
 +++ b/media/capture/video/linux/video_capture_device_factory_v4l2.cc
 @@ -29,7 +29,7 @@
@@ -1477,7 +1501,23 @@ index 91570f9209..9a158c7b19 100644
  // USB VID and PID are both 4 bytes long.
  const size_t kVidPidSize = 4;
  const size_t kMaxInterfaceNameSize = 256;
-@@ -124,7 +124,7 @@ class DevVideoFilePathsDeviceProvider
+@@ -55,6 +55,7 @@ const char kVidPathTemplate[] = "/sys/class/video4linux/%s/device/../idVendor";
+ const char kPidPathTemplate[] = "/sys/class/video4linux/%s/device/../idProduct";
+ const char kInterfacePathTemplate[] =
+     "/sys/class/video4linux/%s/device/interface";
++#endif
+ 
+ // Common sizes tried inside a stepwise or continuous frame size range.
+ constexpr gfx::Size kCommonFrameSizes[] = {
+@@ -77,6 +78,7 @@ bool IsInStepwiseRange(const v4l2_frmsize_stepwise& stepwise,
+          (height - stepwise.min_height) % step_height == 0;
+ }
+ 
++#if !BUILDFLAG(IS_OPENBSD) && !BUILDFLAG(IS_NETBSD)
+ bool ReadIdFile(const std::string& path, std::string* id) {
+   std::string content;
+   if (!base::ReadFileToString(base::FilePath(path), &content)) {
+@@ -124,7 +126,7 @@ class DevVideoFilePathsDeviceProvider
    }
  
    std::string GetDeviceModelId(const std::string& device_id) override {
@@ -1486,7 +1526,7 @@ index 91570f9209..9a158c7b19 100644
      return std::string();
  #else
      const std::string file_name = ExtractFileNameFromDeviceId(device_id);
-@@ -147,7 +147,7 @@ class DevVideoFilePathsDeviceProvider
+@@ -147,7 +149,7 @@ class DevVideoFilePathsDeviceProvider
    }
  
    std::string GetDeviceDisplayName(const std::string& device_id) override {
@@ -1495,7 +1535,7 @@ index 91570f9209..9a158c7b19 100644
      return std::string();
  #else
      const std::string file_name = ExtractFileNameFromDeviceId(device_id);
-@@ -326,6 +326,11 @@ std::vector<float> VideoCaptureDeviceFactoryV4L2::GetFrameRateList(
+@@ -326,6 +328,11 @@ std::vector<float> VideoCaptureDeviceFactoryV4L2::GetFrameRateList(
          frame_rates.push_back(
              frame_interval.discrete.denominator /
              static_cast<float>(frame_interval.discrete.numerator));
