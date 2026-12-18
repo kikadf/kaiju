@@ -40,11 +40,13 @@ if [ "$2" = "-f" ]; then
     c_base="freebsd"
     c_base_os="FreeBSD"
     c_patchdir="files"
+    s_flag="$2"
 else
     echo "Use base patcheset from OpenBSD ports tree"
     c_base="openbsd"
     c_base_os="OpenBSD"
     c_patchdir="patches"
+    s_flag=""
 fi
 
 c_tarball_url="https://commondatastorage.googleapis.com/chromium-browser-official"
@@ -108,6 +110,7 @@ fi
 # init git repo
 if [ ! -f "$tools_workdir/chromium-${c_ver}-init_done" ]; then
     cd "$tools_workdir/chromium-${c_ver}" || die
+    echo "*.rej" >> .gitignore
     git init || die
     git add . || die
     git commit -m "Chromium-${c_ver}" || die
@@ -134,9 +137,10 @@ if [ ! -f "$tools_workdir/chromium-${c_ver}-obpatches_done" ]; then
     fi
 
     cd "chromium-${c_ver}" || die
+    _failed_patches="Failed patches from ${c_base_os} ports tree:\n"
     for _patch in "$p_dir"/patch-*; do
         if [ -e "$_patch" ]; then
-            patch -Np0 -t -i "$_patch" || err "Apply ${c_base_os} patches"
+            patch -Np0 -t -i "$_patch" || _failed_patches="${_failed_patches}  - ${_patch}\n"
         fi
     done
 
@@ -144,6 +148,11 @@ if [ ! -f "$tools_workdir/chromium-${c_ver}-obpatches_done" ]; then
     git commit -m "Apply ${c_base_os} patchset" || die
     cd "$_startdir" || die
     touch "$tools_workdir/chromium-${c_ver}-obpatches_done"
+    if [ "$_failed_patches" != "Failed patches from ${c_base_os} ports tree:\n" ]; then
+        printf "%b" "$_failed_patches"
+        echo "Fix and commit them, after rerun: ./update_vanilla_chromium.sh ${c_ver} ${s_flag}"
+        exit 1
+    fi
 fi
 
 # Apply NetBSD delta patch
