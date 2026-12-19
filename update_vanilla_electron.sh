@@ -87,10 +87,12 @@ if [ ! -f "$tools_workdir/electron${_e_main}-${e_ver}-download_done" ]; then
               -o "$distfiles/electron${_e_main}-${e_ver}.tar.gz" \
               || die "curl electron"
     fi
-    if [ ! -f "$distfiles/rollup-rollup-v${_rollup_ver}.tar.gz" ]; then
-        curl -L "https://github.com/rollup/rollup/archive/v${_rollup_ver}.tar.gz" \
-             -o "$distfiles/rollup-rollup-v${_rollup_ver}.tar.gz" \
-             || die "curl rollup"
+    if [ "$_rollup_ver" != "" ]; then
+        if [ ! -f "$distfiles/rollup-rollup-v${_rollup_ver}.tar.gz" ]; then
+             curl -L "https://github.com/rollup/rollup/archive/v${_rollup_ver}.tar.gz" \
+                  -o "$distfiles/rollup-rollup-v${_rollup_ver}.tar.gz" \
+                  || die "curl rollup"
+        fi
     fi
     if [ "$_sparkle_ver" != "" ]; then
         if [ ! -f "$distfiles/sparkle-project-Sparkle-${_sparkle_ver}.tar.gz" ]; then
@@ -127,8 +129,10 @@ if [ ! -f "$tools_workdir/electron${_e_main}-${e_ver}-extract_done" ]; then
     tar -xzf "$distfiles/Mantle-Mantle-${_m_ver}.tar.gz" --strip-components=1 -C "electron${_e_main}-netbsd-${e_ver}/third_party/squirrel.mac/vendor/Mantle" || die "extract mantle"
 #    mkdir "electron${_e_main}-netbsd-${e_ver}/third_party/engflow-reclient-configs" || die
 #    tar -xzf "$distfiles/EngFlow-reclient-configs-${_eng_ver}.tar.gz" --strip-components=1 -C "electron${_e_main}-netbsd-${e_ver}/third_party/engflow-reclient-configs" || die "extract engflow"
-    mkdir "electron${_e_main}-netbsd-${e_ver}/rollup" || die
-    tar -xzf "$distfiles/rollup-rollup-v${_rollup_ver}.tar.gz" --strip-components=1 -C "electron${_e_main}-netbsd-${e_ver}/rollup" || die "extract rollup"
+    if [ "$_rollup_ver" != "" ]; then
+        mkdir "electron${_e_main}-netbsd-${e_ver}/third_party/rollup" || die
+        tar -xzf "$distfiles/rollup-rollup-v${_rollup_ver}.tar.gz" --strip-components=1 -C "electron${_e_main}-netbsd-${e_ver}/third_party/rollup" || die "extract rollup"
+    fi
 
     cd "$_startdir" || die
     touch "$tools_workdir/electron${_e_main}-${e_ver}-extract_done"
