@@ -1579,10 +1579,10 @@ index a6b4fce5d4..478265fbc6 100644
  
  bool GetThreadsForCurrentProcess(std::vector<pid_t>* tids) {
 diff --git a/base/logging_unittest.cc b/base/logging_unittest.cc
-index 0505bc84b9..0c4636f43f 100644
+index b40b0be45a..e8d1a9eda4 100644
 --- a/base/logging_unittest.cc
 +++ b/base/logging_unittest.cc
-@@ -37,7 +37,7 @@
+@@ -39,7 +39,7 @@
  #include "base/posix/eintr_wrapper.h"
  #endif  // BUILDFLAG(IS_POSIX)
  
@@ -1591,7 +1591,7 @@ index 0505bc84b9..0c4636f43f 100644
  #include <ucontext.h>
  #endif
  
-@@ -614,14 +614,18 @@ void CheckCrashTestSighandler(int, siginfo_t* info, void* context_ptr) {
+@@ -621,14 +621,18 @@ void CheckCrashTestSighandler(int, siginfo_t* info, void* context_ptr) {
    // need the arch-specific boilerplate below, which is inspired by breakpad.
    // At the same time, on OSX, ucontext.h is deprecated but si_addr works fine.
    uintptr_t crash_addr = 0;
@@ -3989,7 +3989,7 @@ index f51333e43c..5aea957a6c 100644
  
    PlatformThreadId tid_;
 diff --git a/base/threading/platform_thread_posix.cc b/base/threading/platform_thread_posix.cc
-index a4248a906e..aec1d4ca18 100644
+index d6655846a0..235ba0f443 100644
 --- a/base/threading/platform_thread_posix.cc
 +++ b/base/threading/platform_thread_posix.cc
 @@ -6,6 +6,13 @@
@@ -4006,7 +4006,7 @@ index a4248a906e..aec1d4ca18 100644
  #include <sched.h>
  #include <stddef.h>
  #include <stdint.h>
-@@ -81,6 +88,7 @@ void* ThreadFunc(void* params) {
+@@ -83,6 +90,7 @@ void* ThreadFunc(void* params) {
        base::DisallowSingleton();
      }
  
@@ -4014,15 +4014,15 @@ index a4248a906e..aec1d4ca18 100644
  #if PA_BUILDFLAG(USE_PARTITION_ALLOC_AS_MALLOC)
      partition_alloc::internal::StackTopRegistry::Get().NotifyThreadCreated();
  #endif
-@@ -94,6 +102,7 @@ void* ThreadFunc(void* params) {
+@@ -96,6 +104,7 @@ void* ThreadFunc(void* params) {
      // where they were created. This explicitly sets the priority of all new
      // threads.
      PlatformThread::SetDefaultThreadType(thread_params->thread_type);
 +#endif
-   }
  
-   ThreadIdNameManager::GetInstance()->RegisterThread(
-@@ -271,6 +280,12 @@ PlatformThreadId PlatformThreadBase::CurrentId() {
+     // Threads also inherit the floating-point environment (e.g. MXCSR on x86,
+     // FPCR on ARM) of the thread that created them. If that thread temporarily
+@@ -284,6 +293,12 @@ PlatformThreadId PlatformThreadBase::CurrentId() {
  
  #elif BUILDFLAG(IS_POSIX) && BUILDFLAG(IS_AIX)
    return PlatformThreadId(pthread_self());
@@ -4035,7 +4035,7 @@ index a4248a906e..aec1d4ca18 100644
  #elif BUILDFLAG(IS_POSIX) && !BUILDFLAG(IS_AIX)
    return PlatformThreadId(reinterpret_cast<int64_t>(pthread_self()));
  #endif
-@@ -364,6 +379,9 @@ void PlatformThreadBase::Detach(PlatformThreadHandle thread_handle) {
+@@ -377,6 +392,9 @@ void PlatformThreadBase::Detach(PlatformThreadHandle thread_handle) {
  
  // static
  bool PlatformThreadBase::CanChangeThreadType(ThreadType from, ThreadType to) {
@@ -4045,7 +4045,7 @@ index a4248a906e..aec1d4ca18 100644
    if (from >= to) {
      // Decreasing thread priority on POSIX is always allowed.
      return true;
-@@ -373,10 +391,15 @@ bool PlatformThreadBase::CanChangeThreadType(ThreadType from, ThreadType to) {
+@@ -386,10 +404,15 @@ bool PlatformThreadBase::CanChangeThreadType(ThreadType from, ThreadType to) {
    }
  
    return internal::CanLowerNiceTo(internal::ThreadTypeToNiceValue(to));
@@ -4061,7 +4061,7 @@ index a4248a906e..aec1d4ca18 100644
    // Mirrors SetCurrentThreadPriority()'s implementation.
    auto platform_specific_priority =
        internal::GetCurrentEffectiveThreadTypeForPlatformForTest();  // IN-TEST
-@@ -387,6 +410,7 @@ ThreadType PlatformThreadBase::GetCurrentEffectiveThreadTypeForTest() {
+@@ -400,6 +423,7 @@ ThreadType PlatformThreadBase::GetCurrentEffectiveThreadTypeForTest() {
    int nice_value = internal::GetCurrentThreadNiceValue();
  
    return internal::NiceValueToThreadTypeForTest(nice_value);  // IN-TEST
@@ -4070,10 +4070,10 @@ index a4248a906e..aec1d4ca18 100644
  
  #endif  // !BUILDFLAG(IS_APPLE) && !BUILDFLAG(IS_FUCHSIA)
 diff --git a/base/threading/platform_thread_unittest.cc b/base/threading/platform_thread_unittest.cc
-index 9c368ce2b3..9c533bb6c8 100644
+index 7414028d1d..98fb69e7f0 100644
 --- a/base/threading/platform_thread_unittest.cc
 +++ b/base/threading/platform_thread_unittest.cc
-@@ -68,7 +68,7 @@ std::ostream& operator<<(std::ostream& os, MessagePumpType type) {
+@@ -75,7 +75,7 @@ std::ostream& operator<<(std::ostream& os, MessagePumpType type) {
  #include "base/time/time.h"
  #endif
  
@@ -4082,7 +4082,7 @@ index 9c368ce2b3..9c533bb6c8 100644
  #include <pthread.h>
  #include <sys/syscall.h>
  #include <sys/types.h>
-@@ -409,7 +409,7 @@ TEST(PlatformThreadTest,
+@@ -481,7 +481,7 @@ TEST(PlatformThreadTest,
  // and hardcodes what we know. Please inform scheduler-dev@chromium.org if this
  // proprerty changes for a given platform.
  TEST(PlatformThreadTest, CanChangeThreadType) {
@@ -4091,7 +4091,7 @@ index 9c368ce2b3..9c533bb6c8 100644
    // On Ubuntu, RLIMIT_NICE and RLIMIT_RTPRIO are 0 by default, so we won't be
    // able to increase priority to any level unless we are root (euid == 0).
    bool kCanIncreasePriority = false;
-@@ -657,12 +657,16 @@ INSTANTIATE_TEST_SUITE_P(
+@@ -729,12 +729,16 @@ INSTANTIATE_TEST_SUITE_P(
  
  #endif  // BUILDFLAG(IS_APPLE)
  
@@ -6674,10 +6674,10 @@ index 3be09bcacb..8f5f3b80b7 100644
        case SIGINT:
        case SIGHUP:
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 2437a87460..444fdfdf0f 100644
+index 1289aceab0..0b339017d5 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -652,7 +652,7 @@
+@@ -653,7 +653,7 @@
  #include "chrome/browser/smart_card/chromeos_smart_card_delegate.h"
  #endif  // BUILDFLAG(ENABLE_SMART_CARD)
  
@@ -6686,7 +6686,7 @@ index 2437a87460..444fdfdf0f 100644
  #include "components/crash/core/app/crash_switches.h"
  #include "components/crash/core/app/crashpad.h"
  #endif
-@@ -665,7 +665,7 @@
+@@ -666,7 +666,7 @@
  #endif
  
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
@@ -6695,7 +6695,7 @@ index 2437a87460..444fdfdf0f 100644
  #include "components/webapps/isolated_web_apps/scheme.h"
  #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) ||
          // BUILDFLAG(IS_CHROMEOS)
-@@ -922,7 +922,7 @@ GURL ReplaceURLHostAndPath(const GURL& url,
+@@ -924,7 +924,7 @@ GURL ReplaceURLHostAndPath(const GURL& url,
  
  bool IsIsolatedWebAppOrigin(const url::Origin& origin) {
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
@@ -6704,7 +6704,7 @@ index 2437a87460..444fdfdf0f 100644
    return origin.scheme() == webapps::kIsolatedAppScheme;
  #else
    return false;
-@@ -940,7 +940,7 @@ bool IsClipboardFocusExemptOrigin(const url::Origin& main_frame_origin) {
+@@ -942,7 +942,7 @@ bool IsClipboardFocusExemptOrigin(const url::Origin& main_frame_origin) {
  }
  
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
@@ -6713,7 +6713,7 @@ index 2437a87460..444fdfdf0f 100644
  bool IsIsolatedWebAppUrl(const GURL& url) {
    return url.SchemeIs(webapps::kIsolatedAppScheme);
  }
-@@ -1034,7 +1034,7 @@ blink::mojom::AutoplayPolicy DetermineWebContentsAutoplayPolicy(
+@@ -1036,7 +1036,7 @@ blink::mojom::AutoplayPolicy DetermineWebContentsAutoplayPolicy(
    }
  
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
@@ -6722,7 +6722,7 @@ index 2437a87460..444fdfdf0f 100644
    // If a user requests Read Aloud audio playbaback through the "Listen to this
    // page" entry point in the context menu, page distillation and TTS engine
    // readiness may take longer than the user gesture timeout. Thus, we allow
-@@ -1237,7 +1237,7 @@ const char kDisableSandboxExternalProtocolSwitch[] =
+@@ -1239,7 +1239,7 @@ const char kDisableSandboxExternalProtocolSwitch[] =
  // Direct launch schemes (google-chrome:, chromium:) are not supported on
  // Android.
  #if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || \
@@ -6731,7 +6731,7 @@ index 2437a87460..444fdfdf0f 100644
  // Opens the inner URL of a direct launch scheme URL (e.g. google-chrome:) in
  // `web_contents`, if it still exists.
  void OpenDirectLaunchUrl(base::WeakPtr<content::WebContents> web_contents,
-@@ -1631,7 +1631,7 @@ void ChromeContentBrowserClient::RegisterLocalStatePrefs(
+@@ -1633,7 +1633,7 @@ void ChromeContentBrowserClient::RegisterLocalStatePrefs(
    registry->RegisterBooleanPref(prefs::kDataURLWhitespacePreservationEnabled,
                                  true);
    registry->RegisterBooleanPref(prefs::kEnableUnsafeSwiftShader, false);
@@ -6740,7 +6740,7 @@ index 2437a87460..444fdfdf0f 100644
    registry->RegisterBooleanPref(prefs::kOutOfProcessSystemDnsResolutionEnabled,
                                  true);
  #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_ANDROID)
-@@ -3106,7 +3106,9 @@ void AppendExtraCommandLineSwitchesFromPrefs(base::CommandLine* command_line,
+@@ -3108,7 +3108,9 @@ void AppendExtraCommandLineSwitchesFromPrefs(base::CommandLine* command_line,
  void ChromeContentBrowserClient::AppendExtraCommandLineSwitches(
      base::CommandLine* command_line,
      int child_process_id) {
@@ -6750,7 +6750,7 @@ index 2437a87460..444fdfdf0f 100644
  #if BUILDFLAG(IS_MAC)
    std::unique_ptr<metrics::ClientInfo> client_info =
        GoogleUpdateSettings::LoadMetricsClientInfo();
-@@ -3115,7 +3117,7 @@ void ChromeContentBrowserClient::AppendExtraCommandLineSwitches(
+@@ -3117,7 +3119,7 @@ void ChromeContentBrowserClient::AppendExtraCommandLineSwitches(
                                      client_info->client_id);
    }
  #elif BUILDFLAG(IS_POSIX)
@@ -6759,7 +6759,7 @@ index 2437a87460..444fdfdf0f 100644
    pid_t pid;
    if (crash_reporter::GetHandlerSocket(nullptr, &pid)) {
      command_line->AppendSwitchASCII(
-@@ -3357,7 +3359,7 @@ void ChromeContentBrowserClient::AppendExtraCommandLineSwitches(
+@@ -3359,7 +3361,7 @@ void ChromeContentBrowserClient::AppendExtraCommandLineSwitches(
      }
    }
  
@@ -6768,7 +6768,7 @@ index 2437a87460..444fdfdf0f 100644
    // Opt into a hardened stack canary mitigation if it hasn't already been
    // force-disabled.
    if (!browser_command_line.HasSwitch(switches::kChangeStackGuardOnFork)) {
-@@ -4192,7 +4194,7 @@ GetPreferredColorScheme(const WebPreferences& web_prefs,
+@@ -4194,7 +4196,7 @@ GetPreferredColorScheme(const WebPreferences& web_prefs,
  
  std::optional<SkColor> GetRootScrollbarThemeColor(WebContents* web_contents) {
    bool root_scrollbar_follows_browser_theme = false;
@@ -6777,7 +6777,7 @@ index 2437a87460..444fdfdf0f 100644
    root_scrollbar_follows_browser_theme = base::FeatureList::IsEnabled(
        blink::features::kRootScrollbarFollowsBrowserTheme);
  #endif
-@@ -5082,7 +5084,7 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
+@@ -5084,7 +5086,7 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
    web_prefs->touch_drag_drop_enabled =
        base::FeatureList::IsEnabled(features::kTouchDragAndDrop);
  
@@ -6786,7 +6786,7 @@ index 2437a87460..444fdfdf0f 100644
    web_prefs->touch_dragend_context_menu =
        base::FeatureList::IsEnabled(features::kTouchDragAndDrop);
  #endif
-@@ -5353,7 +5355,7 @@ void ChromeContentBrowserClient::GetAdditionalAllowedSchemesForFileSystem(
+@@ -5355,7 +5357,7 @@ void ChromeContentBrowserClient::GetAdditionalAllowedSchemesForFileSystem(
    additional_allowed_schemes->push_back(content::kChromeUIScheme);
    additional_allowed_schemes->push_back(content::kChromeUIUntrustedScheme);
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
@@ -6795,7 +6795,7 @@ index 2437a87460..444fdfdf0f 100644
    additional_allowed_schemes->push_back(webapps::kIsolatedAppScheme);
  #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) ||
          // BUILDFLAG(IS_CHROMEOS)
-@@ -5391,7 +5393,7 @@ void ChromeContentBrowserClient::GetAdditionalFileSystemBackends(
+@@ -5393,7 +5395,7 @@ void ChromeContentBrowserClient::GetAdditionalFileSystemBackends(
                                      additional_backends);
  }
  
@@ -6804,7 +6804,7 @@ index 2437a87460..444fdfdf0f 100644
  void ChromeContentBrowserClient::GetAdditionalMappedFilesForChildProcess(
      const base::CommandLine& command_line,
      int child_process_id,
-@@ -6475,7 +6477,7 @@ ChromeContentBrowserClient::CreateNonNetworkNavigationURLLoaderFactory(
+@@ -6484,7 +6486,7 @@ ChromeContentBrowserClient::CreateNonNetworkNavigationURLLoaderFactory(
    }
  #endif  // BUILDFLAG(IS_CHROMEOS)
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
@@ -6813,7 +6813,7 @@ index 2437a87460..444fdfdf0f 100644
    if (scheme == webapps::kIsolatedAppScheme) {
      if (content::AreIsolatedWebAppsEnabled(browser_context) &&
          !browser_context->ShutdownStarted()) {
-@@ -6547,7 +6549,7 @@ void ChromeContentBrowserClient::
+@@ -6556,7 +6558,7 @@ void ChromeContentBrowserClient::
    CHECK(factories, base::NotFatalUntil::M163);
  
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
@@ -6822,7 +6822,7 @@ index 2437a87460..444fdfdf0f 100644
    if (content::AreIsolatedWebAppsEnabled(browser_context) &&
        !browser_context->ShutdownStarted()) {
      std::optional<url::Origin> app_origin;
-@@ -6594,7 +6596,7 @@ void ChromeContentBrowserClient::
+@@ -6603,7 +6605,7 @@ void ChromeContentBrowserClient::
    CHECK(factories, base::NotFatalUntil::M163);
  
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
@@ -6831,7 +6831,7 @@ index 2437a87460..444fdfdf0f 100644
    if (content::AreIsolatedWebAppsEnabled(browser_context) &&
        !browser_context->ShutdownStarted()) {
      factories->emplace(webapps::kIsolatedAppScheme,
-@@ -6886,7 +6888,7 @@ void ChromeContentBrowserClient::
+@@ -6895,7 +6897,7 @@ void ChromeContentBrowserClient::
  #endif  // BUILDFLAG(IS_CHROMEOS)
  
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
@@ -6840,7 +6840,7 @@ index 2437a87460..444fdfdf0f 100644
    {
      auto* rph = content::RenderProcessHost::FromID(render_process_id);
      content::BrowserContext* browser_context = rph->GetBrowserContext();
-@@ -7628,7 +7630,7 @@ bool ChromeContentBrowserClient::HandleExternalProtocol(
+@@ -7637,7 +7639,7 @@ bool ChromeContentBrowserClient::HandleExternalProtocol(
    // Direct launch schemes (google-chrome:, chromium:) are not supported on
    // Android.
  #if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || \
@@ -6849,7 +6849,7 @@ index 2437a87460..444fdfdf0f 100644
    // Handle the google-chrome:// scheme (and chromium://).
    // If the scheme is present, we strip it and navigate to the inner URL.
    // This avoids launching a new browser instance via the OS handler.
-@@ -7795,7 +7797,7 @@ bool ChromeContentBrowserClient::HandleWebUI(
+@@ -7804,7 +7806,7 @@ bool ChromeContentBrowserClient::HandleWebUI(
    }
  
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
@@ -6858,7 +6858,7 @@ index 2437a87460..444fdfdf0f 100644
  
    // Rewrite chrome://settings/addresses to chrome://settings/contactInfo.
    if (url->SchemeIs(content::kChromeUIScheme) &&
-@@ -8078,7 +8080,7 @@ bool ChromeContentBrowserClient::ShouldSandboxNetworkService() {
+@@ -8087,7 +8089,7 @@ bool ChromeContentBrowserClient::ShouldSandboxNetworkService() {
  bool ChromeContentBrowserClient::ShouldRunOutOfProcessSystemDnsResolution() {
  // This enterprise policy is supported on Android, but the feature will not be
  // launched there.
@@ -6867,7 +6867,7 @@ index 2437a87460..444fdfdf0f 100644
    // This is possibly called before `g_browser_process` is initialized.
    PrefService* local_state;
    if (g_browser_process) {
-@@ -8523,7 +8525,7 @@ void ChromeContentBrowserClient::
+@@ -8554,7 +8556,7 @@ void ChromeContentBrowserClient::
      GrantAdditionalRequestPrivilegesToWorkerProcess(int child_id,
                                                      const GURL& script_url) {
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
@@ -6876,7 +6876,7 @@ index 2437a87460..444fdfdf0f 100644
    // IWA Service Workers need to be explicitly granted access to their origin
    // because isolated-app: isn't a web-safe scheme that can be accessed by
    // default.
-@@ -9051,7 +9053,7 @@ ChromeContentBrowserClient::GetAlternativeErrorPageOverrideInfo(
+@@ -9082,7 +9084,7 @@ ChromeContentBrowserClient::GetAlternativeErrorPageOverrideInfo(
    }
  
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
@@ -6885,7 +6885,7 @@ index 2437a87460..444fdfdf0f 100644
    if (navigation_handle.IsInPrimaryMainFrame() &&
        content::AreIsolatedWebAppsEnabled(browser_context) &&
        IsIsolatedWebAppUrl(url)) {
-@@ -9201,7 +9203,7 @@ base::FilePath ChromeContentBrowserClient::GetChildProcessPath(
+@@ -9232,7 +9234,7 @@ base::FilePath ChromeContentBrowserClient::GetChildProcessPath(
      content::ChildProcessId child_process_id) {
    // TODO(crbug.com/558598893): Support launching patched renderer binaries on
    // macOS.
@@ -7258,10 +7258,10 @@ index fa5a257dad..acd9a32c75 100644
   public:
    // The type of formatting done by this writer.
 diff --git a/chrome/browser/download/chrome_download_manager_delegate.cc b/chrome/browser/download/chrome_download_manager_delegate.cc
-index c3785cf658..e57b81511c 100644
+index d652fd1930..8c5b169a8e 100644
 --- a/chrome/browser/download/chrome_download_manager_delegate.cc
 +++ b/chrome/browser/download/chrome_download_manager_delegate.cc
-@@ -2397,7 +2397,7 @@ void ChromeDownloadManagerDelegate::OnDownloadTargetDetermined(
+@@ -2398,7 +2398,7 @@ void ChromeDownloadManagerDelegate::OnDownloadTargetDetermined(
  bool ChromeDownloadManagerDelegate::IsOpenInBrowserPreferredForFile(
      const base::FilePath& path) {
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || \
@@ -7270,7 +7270,7 @@ index c3785cf658..e57b81511c 100644
    if (path.MatchesExtension(FILE_PATH_LITERAL(".pdf"))) {
      return !download_prefs_->ShouldOpenPdfInSystemReader();
    }
-@@ -2534,7 +2534,7 @@ void ChromeDownloadManagerDelegate::CheckDownloadAllowed(
+@@ -2535,7 +2535,7 @@ void ChromeDownloadManagerDelegate::CheckDownloadAllowed(
      content::CheckDownloadAllowedCallback check_download_allowed_cb) {
    CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || \
@@ -8606,10 +8606,10 @@ index d042bb5893..11dca6648e 100644
  #endif  // BUILDFLAG(IS_LINUX)
  
 diff --git a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
-index 7ca98e6f56..95b2d1b621 100644
+index 7e739654e7..58222234fc 100644
 --- a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
 +++ b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
-@@ -643,7 +643,7 @@ GenerateBlockPaths(bool should_normalize_file_path) {
+@@ -644,7 +644,7 @@ GenerateBlockPaths(bool should_normalize_file_path) {
            FILE_PATH_LITERAL("Library/Mobile Documents/com~apple~CloudDocs"),
            BlockType::kDontBlockChildren),
  #endif
@@ -9504,7 +9504,7 @@ index 61e0a5c870..f2406b0ede 100644
    std::unique_ptr<PressureMetricsReporter> pressure_metrics_reporter_;
  #endif  // BUILDFLAG(IS_LINUX)
 diff --git a/chrome/browser/metrics/chrome_metrics_service_client.cc b/chrome/browser/metrics/chrome_metrics_service_client.cc
-index afcfd1df15..328366ac8a 100644
+index 0777e80cf6..c6d5d1b143 100644
 --- a/chrome/browser/metrics/chrome_metrics_service_client.cc
 +++ b/chrome/browser/metrics/chrome_metrics_service_client.cc
 @@ -214,7 +214,7 @@
@@ -9585,7 +9585,7 @@ index afcfd1df15..328366ac8a 100644
    metrics_service_->RegisterMetricsProvider(
        metrics::CreateDesktopSessionMetricsProvider());
    metrics_service_->RegisterMetricsProvider(
-@@ -1302,7 +1304,7 @@ bool ChromeMetricsServiceClient::RegisterForProfileEvents(Profile* profile) {
+@@ -1300,7 +1302,7 @@ bool ChromeMetricsServiceClient::RegisterForProfileEvents(Profile* profile) {
    }
  #endif
  
@@ -9594,7 +9594,7 @@ index afcfd1df15..328366ac8a 100644
    // This creates the DesktopProfileSessionDurationsServices if it didn't exist
    // already.
    metrics::DesktopProfileSessionDurationsServiceFactory::GetForBrowserContext(
-@@ -1747,7 +1749,7 @@ void ChromeMetricsServiceClient::CreateStructuredMetricsService() {
+@@ -1745,7 +1747,7 @@ void ChromeMetricsServiceClient::CreateStructuredMetricsService() {
    recorder =
        std::make_unique<metrics::structured::AshStructuredMetricsRecorder>(
            cros_system_profile_provider_.get());
@@ -13385,10 +13385,10 @@ index 4dbeadaa35..a37dc12923 100644
  #endif
  
 diff --git a/chrome/browser/ui/toasts/toast_service.cc b/chrome/browser/ui/toasts/toast_service.cc
-index fbcae25566..8fbe35b567 100644
+index 8644192ce7..65956a5663 100644
 --- a/chrome/browser/ui/toasts/toast_service.cc
 +++ b/chrome/browser/ui/toasts/toast_service.cc
-@@ -144,7 +144,7 @@ void ToastService::RegisterToasts() {
+@@ -145,7 +145,7 @@ void ToastService::RegisterToasts() {
                                    IDS_CLEAR_BROWSING_DATA_TOAST_BODY)
            .Build());
  
@@ -13677,10 +13677,10 @@ index 56331d6060..9297b39cce 100644
        web_app::GenerateApplicationNameFromAppId(app_window()->extension_id());
    // Set up a custom WM_CLASS for app windows. This allows task switchers in
 diff --git a/chrome/browser/ui/views/autofill/popup/popup_base_view.cc b/chrome/browser/ui/views/autofill/popup/popup_base_view.cc
-index f279cb2e25..06a163bcd6 100644
+index 60cc2bd11d..423233771e 100644
 --- a/chrome/browser/ui/views/autofill/popup/popup_base_view.cc
 +++ b/chrome/browser/ui/views/autofill/popup/popup_base_view.cc
-@@ -135,7 +135,7 @@ class PopupBaseView::Widget : public views::Widget {
+@@ -140,7 +140,7 @@ class PopupBaseView::Widget : public views::Widget {
      // and setups is not consistent). This is not required for regular
      // Autofill popup use, but it makes certain attacks (those based on the
      // popup being obscured) less practical.
@@ -13914,10 +13914,10 @@ index 474b8356af..0a820f9eca 100644
  #else
    const bool tiled = false;
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 0dabb77645..4b74303f88 100644
+index bac0151e61..864374e701 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -2543,7 +2543,7 @@ void BrowserView::ToolbarSizeChanged(bool is_animating) {
+@@ -2549,7 +2549,7 @@ void BrowserView::ToolbarSizeChanged(bool is_animating) {
  }
  
  void BrowserView::TabDraggingStatusChanged(bool is_dragging) {
@@ -14592,7 +14592,7 @@ index 8d0bac3183..aff41f473e 100644
        // Linux Wayland/X11 due to asynchronous cursor updates during mouse exit
        // events.
 diff --git a/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc b/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc
-index 3fdb521e1b..51ab9e7f28 100644
+index b486175d41..1b49b1294b 100644
 --- a/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc
 +++ b/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc
 @@ -110,7 +110,7 @@
@@ -14649,7 +14649,7 @@ index 3fdb521e1b..51ab9e7f28 100644
    // `Browser::TabStripEmpty()` normally closes the window, which hides it
    // immediately. Since the close is deferred until the drag ends, hide the
    // window here so it doesn't linger on screen tabless for the rest of the
-@@ -1957,7 +1957,7 @@ TabDragController::DetachIntoNewBrowserAndRunMoveLoop(
+@@ -1960,7 +1960,7 @@ TabDragController::DetachIntoNewBrowserAndRunMoveLoop(
        current_state_ = DragState::kWaitingForWindowToShow;
        VisibilityWaiter waiter(dragged_widget);
  
@@ -14658,7 +14658,7 @@ index 3fdb521e1b..51ab9e7f28 100644
        // VisibilityWaiter runs a kNestableTasksAllowed loop while the user holds
        // the pointer button, before the move loop's own suppression scope is
        // established; suppress data drags for its duration as well.
-@@ -2634,7 +2634,7 @@ void TabDragController::CompleteDrag() {
+@@ -2637,7 +2637,7 @@ void TabDragController::CompleteDrag() {
      }
  
      // If source window was maximized - maximize the new window as well.
@@ -16631,7 +16631,7 @@ index c845ef3303..c40614e744 100644
    schemes->cors_enabled_schemes.push_back(webapps::kIsolatedAppScheme);
    schemes->service_worker_schemes.push_back(webapps::kIsolatedAppScheme);
 diff --git a/chrome/common/chrome_features.cc b/chrome/common/chrome_features.cc
-index 208db5dbc2..06f2388721 100644
+index cae451ce50..2eeedc42ff 100644
 --- a/chrome/common/chrome_features.cc
 +++ b/chrome/common/chrome_features.cc
 @@ -69,7 +69,7 @@ BASE_FEATURE(kKeychainKeyProviderUserDataDirProtection,
@@ -16652,7 +16652,7 @@ index 208db5dbc2..06f2388721 100644
  // Controls whether Chrome Apps are supported. See https://crbug.com/40186761.
  // If the feature is disabled, Chrome Apps continue to work. If enabled, Chrome
  // Apps will not launch and will be marked in the UI as deprecated.
-@@ -1355,7 +1355,7 @@ BASE_FEATURE(kIsolatedWebAppUnmanagedInstall,
+@@ -1358,7 +1358,7 @@ BASE_FEATURE(kIsolatedWebAppUnmanagedInstall,
  BASE_FEATURE(kIsolatedWebAppBundleCache, base::FEATURE_ENABLED_BY_DEFAULT);
  #endif  // BUILDFLAG(IS_CHROMEOS)
  
@@ -16661,7 +16661,7 @@ index 208db5dbc2..06f2388721 100644
  BASE_FEATURE(kLinuxLowMemoryMonitor, base::FEATURE_DISABLED_BY_DEFAULT);
  // Values taken from the low-memory-monitor documentation and also apply to the
  // portal API:
-@@ -1366,7 +1366,7 @@ constexpr base::FeatureParam<int> kLinuxLowMemoryMonitorCriticalLevel{
+@@ -1369,7 +1369,7 @@ constexpr base::FeatureParam<int> kLinuxLowMemoryMonitorCriticalLevel{
      &kLinuxLowMemoryMonitor, "critical_level", 255};
  #endif  // BUILDFLAG(IS_LINUX) && !BUILDFLAG(IS_CHROMEOS)
  
@@ -16671,7 +16671,7 @@ index 208db5dbc2..06f2388721 100644
  #endif
  
 diff --git a/chrome/common/chrome_features.h b/chrome/common/chrome_features.h
-index 4d45fa4688..dca1f4c24c 100644
+index 9aa3f55d85..83dfa061ff 100644
 --- a/chrome/common/chrome_features.h
 +++ b/chrome/common/chrome_features.h
 @@ -61,7 +61,7 @@ BASE_DECLARE_FEATURE(kKeychainKeyProviderUserDataDirProtection);
@@ -16692,7 +16692,7 @@ index 4d45fa4688..dca1f4c24c 100644
  COMPONENT_EXPORT(CHROME_FEATURES) BASE_DECLARE_FEATURE(kChromeAppsDeprecation);
  #endif
  
-@@ -935,7 +935,7 @@ COMPONENT_EXPORT(CHROME_FEATURES)
+@@ -937,7 +937,7 @@ COMPONENT_EXPORT(CHROME_FEATURES)
  BASE_DECLARE_FEATURE(kIsolatedWebAppBundleCache);
  #endif
  
@@ -16701,7 +16701,7 @@ index 4d45fa4688..dca1f4c24c 100644
  COMPONENT_EXPORT(CHROME_FEATURES) BASE_DECLARE_FEATURE(kLinuxLowMemoryMonitor);
  COMPONENT_EXPORT(CHROME_FEATURES)
  extern const base::FeatureParam<int> kLinuxLowMemoryMonitorModerateLevel;
-@@ -943,7 +943,7 @@ COMPONENT_EXPORT(CHROME_FEATURES)
+@@ -945,7 +945,7 @@ COMPONENT_EXPORT(CHROME_FEATURES)
  extern const base::FeatureParam<int> kLinuxLowMemoryMonitorCriticalLevel;
  #endif  // BUILDFLAG(IS_LINUX) && !BUILDFLAG(IS_CHROMEOS)
  
@@ -19454,11 +19454,11 @@ index 4ff21c4830..12d1c5c787 100644
  #elif BUILDFLAG(IS_ANDROID)
    // TODO(b/366276323): Populate set_platform using more granular
 diff --git a/components/metrics/metrics_log.cc b/components/metrics/metrics_log.cc
-index a17bdb8868..bd1e5e669d 100644
+index fb77ce27d1..b6b12d6a19 100644
 --- a/components/metrics/metrics_log.cc
 +++ b/components/metrics/metrics_log.cc
-@@ -61,7 +61,7 @@
- #include "base/win/current_module.h"
+@@ -55,7 +55,7 @@
+ #include "base/android/apk_info.h"
  #endif
  
 -#if BUILDFLAG(IS_LINUX)
@@ -19466,7 +19466,7 @@ index a17bdb8868..bd1e5e669d 100644
  #include "base/environment.h"
  #include "base/nix/xdg_util.h"
  #endif
-@@ -157,7 +157,7 @@ void RecordCurrentTime(
+@@ -151,7 +151,7 @@ void RecordCurrentTime(
    }
  }
  
@@ -19475,7 +19475,7 @@ index a17bdb8868..bd1e5e669d 100644
  metrics::SystemProfileProto::OS::XdgSessionType ToProtoSessionType(
      base::nix::SessionType session_type) {
    switch (session_type) {
-@@ -446,7 +446,7 @@ void MetricsLog::RecordCoreSystemProfile(
+@@ -437,7 +437,7 @@ void MetricsLog::RecordCoreSystemProfile(
  // OperatingSystemVersion refers to the ChromeOS release version.
  #if BUILDFLAG(IS_CHROMEOS)
    os->set_kernel_version(base::SysInfo::KernelVersion());
@@ -19484,7 +19484,7 @@ index a17bdb8868..bd1e5e669d 100644
    // Linux operating system version is copied over into kernel version to be
    // consistent.
    os->set_kernel_version(base::SysInfo::OperatingSystemVersion());
-@@ -465,7 +465,7 @@ void MetricsLog::RecordCoreSystemProfile(
+@@ -456,7 +456,7 @@ void MetricsLog::RecordCoreSystemProfile(
    os->set_build_number(base::SysInfo::OperatingSystemBuildVersion());
  #endif
  
@@ -20874,7 +20874,7 @@ index 8e78f00e0e..d558c25f14 100644
                     CAN_SUBMIT_FEEDBACK_IN_CHROME_CAPABILITY_NAME,
                     "accountcapabilities/gizdqmrnmnqxa")
 diff --git a/components/signin/public/base/signin_switches.cc b/components/signin/public/base/signin_switches.cc
-index b53015963c..f2b5eb6025 100644
+index 8344674a91..0f5892211b 100644
 --- a/components/signin/public/base/signin_switches.cc
 +++ b/components/signin/public/base/signin_switches.cc
 @@ -40,7 +40,7 @@ const char kForceFreFeatureShowcaseSteps[] = "force-fre-feature-showcase-steps";
@@ -20992,7 +20992,7 @@ index b53015963c..f2b5eb6025 100644
  BASE_FEATURE(kFirstRunDesktopRevampSurvey, base::FEATURE_DISABLED_BY_DEFAULT);
  #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
  
-@@ -844,7 +844,7 @@ BASE_FEATURE(kOpenSystemAccountSettingsDirectly,
+@@ -852,7 +852,7 @@ BASE_FEATURE(kOpenSystemAccountSettingsDirectly,
               base::FEATURE_ENABLED_BY_DEFAULT);
  #endif  // BUILDFLAG(IS_ANDROID)
  
@@ -21001,7 +21001,7 @@ index b53015963c..f2b5eb6025 100644
  BASE_FEATURE(kPreFirstRunDesktopRefresh, base::FEATURE_DISABLED_BY_DEFAULT);
  bool IsPreFirstRunDesktopRefreshEnabled() {
    return base::FeatureList::IsEnabled(kFirstRunDesktopRefresh) &&
-@@ -854,17 +854,17 @@ bool IsPreFirstRunDesktopRefreshEnabled() {
+@@ -862,17 +862,17 @@ bool IsPreFirstRunDesktopRefreshEnabled() {
  }
  #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
  
@@ -21022,7 +21022,7 @@ index b53015963c..f2b5eb6025 100644
  BASE_FEATURE(kProfileCreationDeclineSigninCTAExperiment,
               base::FEATURE_ENABLED_BY_DEFAULT);
  #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
-@@ -919,7 +919,7 @@ BASE_FEATURE(kSigninInterceptGraphicUpdate, base::FEATURE_DISABLED_BY_DEFAULT);
+@@ -927,7 +927,7 @@ BASE_FEATURE(kSigninInterceptGraphicUpdate, base::FEATURE_DISABLED_BY_DEFAULT);
  BASE_FEATURE(kSigninLevelUpButton, base::FEATURE_ENABLED_BY_DEFAULT);
  #endif  // BUILDFLAG(IS_ANDROID)
  
@@ -21031,7 +21031,7 @@ index b53015963c..f2b5eb6025 100644
  BASE_FEATURE(kSignInPromoMaterialNextUI, base::FEATURE_ENABLED_BY_DEFAULT);
  #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
  
-@@ -986,7 +986,7 @@ BASE_FEATURE(kStableDeviceId, base::FEATURE_DISABLED_BY_DEFAULT);
+@@ -994,7 +994,7 @@ BASE_FEATURE(kStableDeviceId, base::FEATURE_DISABLED_BY_DEFAULT);
  BASE_FEATURE(kSupportAddSessionEmailPrefill, base::FEATURE_ENABLED_BY_DEFAULT);
  #endif
  
@@ -23152,7 +23152,7 @@ index 9986618c9b..f396567d5d 100644
    if (madvise(bitmap.getPixels(), size, MADV_POPULATE_WRITE) == 0) {
      return;
 diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
-index 03bdfa57e2..b11a4881ee 100644
+index a9e7322280..d505fdfc80 100644
 --- a/content/browser/renderer_host/render_process_host_impl.cc
 +++ b/content/browser/renderer_host/render_process_host_impl.cc
 @@ -233,7 +233,7 @@
@@ -23164,7 +23164,7 @@ index 03bdfa57e2..b11a4881ee 100644
  #include <sys/resource.h>
  
  #include "components/services/font/public/mojom/font_service.mojom.h"  // nogncheck
-@@ -1213,7 +1213,7 @@ static constexpr size_t kUnknownPlatformProcessLimit = 0;
+@@ -1219,7 +1219,7 @@ static constexpr size_t kUnknownPlatformProcessLimit = 0;
  // to indicate failure and std::numeric_limits<size_t>::max() to indicate
  // unlimited.
  size_t GetPlatformProcessLimit() {
@@ -23173,7 +23173,7 @@ index 03bdfa57e2..b11a4881ee 100644
    struct rlimit limit;
    if (getrlimit(RLIMIT_NPROC, &limit) != 0)
      return kUnknownPlatformProcessLimit;
-@@ -1491,7 +1491,7 @@ RenderProcessHostImpl::IOThreadHostImpl::~IOThreadHostImpl() = default;
+@@ -1497,7 +1497,7 @@ RenderProcessHostImpl::IOThreadHostImpl::~IOThreadHostImpl() = default;
  
  void RenderProcessHostImpl::IOThreadHostImpl::SetPid(
      base::ProcessId child_pid) {
@@ -23182,7 +23182,7 @@ index 03bdfa57e2..b11a4881ee 100644
    child_thread_type_switcher_.SetPid(child_pid);
  #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
  }
-@@ -3911,7 +3911,7 @@ void RenderProcessHostImpl::AppendRendererCommandLine(
+@@ -3917,7 +3917,7 @@ void RenderProcessHostImpl::AppendRendererCommandLine(
    command_line->AppendSwitchASCII(switches::kRendererClientId,
                                    base::NumberToString(GetID().value()));
  
@@ -23191,7 +23191,7 @@ index 03bdfa57e2..b11a4881ee 100644
    // Append `kDisableVideoCaptureUseGpuMemoryBuffer` flag if there is no support
    // for NV12 GPU memory buffer.
    if (switches::IsVideoCaptureUseGpuMemoryBufferEnabled() &&
-@@ -3970,6 +3970,7 @@ void RenderProcessHostImpl::PropagateBrowserCommandLineToRenderer(
+@@ -3976,6 +3976,7 @@ void RenderProcessHostImpl::PropagateBrowserCommandLineToRenderer(
        switches::kDisableSkiaRuntimeOpts,
        switches::kDisableSpeechAPI,
        switches::kDisableThreadedCompositing,
@@ -23199,7 +23199,7 @@ index 03bdfa57e2..b11a4881ee 100644
        switches::kDisableV8IdleTasks,
        switches::kDisableVideoCaptureUseGpuMemoryBuffer,
        switches::kDomAutomationController,
-@@ -6003,7 +6004,7 @@ uint64_t RenderProcessHostImpl::GetPrivateMemoryFootprint() {
+@@ -6009,7 +6010,7 @@ uint64_t RenderProcessHostImpl::GetPrivateMemoryFootprint() {
    // - Win: https://crbug.com/707022 .
    uint64_t total_size = 0;
  #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID) || \
@@ -23289,7 +23289,7 @@ index 203ededeac..4ea98a1394 100644
      child_thread_type_switcher_.Bind(std::move(r));
      return;
 diff --git a/content/browser/renderer_host/render_view_host_impl.cc b/content/browser/renderer_host/render_view_host_impl.cc
-index 51e84cf8aa..94a83cb32e 100644
+index 26a948d6d6..8dbe7f5e04 100644
 --- a/content/browser/renderer_host/render_view_host_impl.cc
 +++ b/content/browser/renderer_host/render_view_host_impl.cc
 @@ -267,7 +267,7 @@ void RenderViewHostImpl::GetPlatformSpecificPrefs(
@@ -23712,10 +23712,10 @@ index 1ff74b9c50..94ae0d8216 100644
  #elif BUILDFLAG(IS_ANDROID)
    ui::InputDeviceObserverAndroid::GetInstance()->RemoveObserver(this);
 diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
-index 861b89ba9b..dad3907d36 100644
+index cc09f29d95..0f02eb187c 100644
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
-@@ -1467,7 +1467,7 @@ WebContentsImpl::WebContentsImpl(BrowserContext* browser_context)
+@@ -1493,7 +1493,7 @@ WebContentsImpl::WebContentsImpl(BrowserContext* browser_context)
    renderer_preferences_.caret_blink_interval =
        native_theme->caret_blink_interval();
  #if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || \
@@ -23724,7 +23724,7 @@ index 861b89ba9b..dad3907d36 100644
    renderer_preferences_.use_overlay_scrollbar =
        native_theme->use_overlay_scrollbar();
  #endif
-@@ -13002,7 +13002,7 @@ void WebContentsImpl::OnNativeThemeUpdated(ui::NativeTheme* observed_theme) {
+@@ -13089,7 +13089,7 @@ void WebContentsImpl::OnNativeThemeUpdated(ui::NativeTheme* observed_theme) {
  
    const auto caret_blink_interval = observed_theme->caret_blink_interval();
  #if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || \
@@ -23733,7 +23733,7 @@ index 861b89ba9b..dad3907d36 100644
    const auto use_overlay_scrollbar = observed_theme->use_overlay_scrollbar();
  #endif
    bool renderer_preference_changed = false;
-@@ -13011,7 +13011,7 @@ void WebContentsImpl::OnNativeThemeUpdated(ui::NativeTheme* observed_theme) {
+@@ -13098,7 +13098,7 @@ void WebContentsImpl::OnNativeThemeUpdated(ui::NativeTheme* observed_theme) {
      renderer_preference_changed = true;
    }
  #if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || \
@@ -23743,7 +23743,7 @@ index 861b89ba9b..dad3907d36 100644
      renderer_preferences_.use_overlay_scrollbar = use_overlay_scrollbar;
      renderer_preference_changed = true;
 diff --git a/content/browser/web_contents/web_contents_view_aura.cc b/content/browser/web_contents/web_contents_view_aura.cc
-index cca6a287c7..6abafe2945 100644
+index 1a392001af..d00e69df8b 100644
 --- a/content/browser/web_contents/web_contents_view_aura.cc
 +++ b/content/browser/web_contents/web_contents_view_aura.cc
 @@ -192,7 +192,7 @@ class WebDragSourceAura : public content::WebContentsObserver,
@@ -23764,7 +23764,7 @@ index cca6a287c7..6abafe2945 100644
    // We set the file contents before the URL because the URL also sets file
    // contents (to a .URL shortcut).  We want to prefer file content data over
    // a shortcut so we add it first.
-@@ -1514,7 +1514,7 @@ void WebContentsViewAura::OnMouseEvent(ui::MouseEvent* event) {
+@@ -1519,7 +1519,7 @@ void WebContentsViewAura::OnMouseEvent(ui::MouseEvent* event) {
      // Linux window managers like to handle raise-on-click themselves.  If we
      // raise-on-click manually, this may override user settings that prevent
      // focus-stealing.
@@ -24084,7 +24084,7 @@ index 3339832ee0..729f6b2303 100644
        deps += [ "//media/gpu/v4l2" ]
      }
 diff --git a/content/common/features.cc b/content/common/features.cc
-index 1c2756664e..bf4f6a00d4 100644
+index 7f078f293b..bf8c771349 100644
 --- a/content/common/features.cc
 +++ b/content/common/features.cc
 @@ -245,7 +245,7 @@ BASE_FEATURE(kKillOnUnexpectedOriginHeader, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -24125,7 +24125,7 @@ index 1c2756664e..bf4f6a00d4 100644
    return base::FeatureList::IsEnabled(features::kFontDataServiceLinux);
  #elif BUILDFLAG(IS_CHROMEOS)
    return base::FeatureList::IsEnabled(features::kFontDataServiceChromeOS);
-@@ -909,7 +909,7 @@ BASE_FEATURE_PARAM(bool,
+@@ -922,7 +922,7 @@ BASE_FEATURE_PARAM(bool,
  // is handled at a different level and not through the interpretation of scroll
  // events.
  BASE_FEATURE(kTouchpadOverscrollHistoryNavigation,
@@ -24135,7 +24135,7 @@ index 1c2756664e..bf4f6a00d4 100644
  #else
               base::FEATURE_DISABLED_BY_DEFAULT
 diff --git a/content/common/features.h b/content/common/features.h
-index c3a838e0be..df7e0436b6 100644
+index ce3a6042d3..0db0ff9bb9 100644
 --- a/content/common/features.h
 +++ b/content/common/features.h
 @@ -94,7 +94,7 @@ CONTENT_EXPORT BASE_DECLARE_FEATURE(kEarlyTopAppForSandboxedRenderer);
@@ -24912,7 +24912,7 @@ index e56b2ab391..97747f0f6b 100644
      binders->Add<content::mojom::SandboxStatusService>(
          base::BindRepeating(
 diff --git a/content/utility/on_device_model/on_device_model_sandbox_init.cc b/content/utility/on_device_model/on_device_model_sandbox_init.cc
-index 3502a0caca..08bc697666 100644
+index 1b24e7680b..e82764f46a 100644
 --- a/content/utility/on_device_model/on_device_model_sandbox_init.cc
 +++ b/content/utility/on_device_model/on_device_model_sandbox_init.cc
 @@ -18,22 +18,30 @@
@@ -24999,7 +24999,7 @@ index 3502a0caca..08bc697666 100644
  void AddSandboxLinuxOptions(sandbox::policy::SandboxLinux::Options& options) {
    // Make sure any necessary vendor-specific options are set.
    gpu::GPUInfo info;
-@@ -227,15 +235,18 @@ void AddSandboxLinuxOptions(sandbox::policy::SandboxLinux::Options& options) {
+@@ -227,16 +235,19 @@ void AddSandboxLinuxOptions(sandbox::policy::SandboxLinux::Options& options) {
    // is only needed for the chroot layer.
    options.check_for_open_directories = false;
  
@@ -25013,21 +25013,22 @@ index 3502a0caca..08bc697666 100644
 +#endif
  }
  
- bool PreSandboxHook(sandbox::policy::SandboxLinux::Options options) {
+ bool PreSandboxHook(bool run_pre_sandbox_init,
+                     sandbox::policy::SandboxLinux::Options options) {
 +#if !BUILDFLAG(IS_BSD)
    std::vector<sandbox::syscall_broker::BrokerFilePermission> file_permissions =
        content::FilePermissionsForGpu(options);
    file_permissions.push_back(
-@@ -253,6 +264,7 @@ bool PreSandboxHook(sandbox::policy::SandboxLinux::Options options) {
+@@ -254,6 +265,7 @@ bool PreSandboxHook(bool run_pre_sandbox_init,
    command_set.set(sandbox::syscall_broker::COMMAND_READLINK);
    sandbox::policy::SandboxLinux::GetInstance()->StartBrokerProcess(
        command_set, file_permissions, options);
 +#endif
  
-   // Now that the broker process has been forked from a single-threaded process,
-   // warm drivers and load internal libraries. Any threads spawned here will be
+   if (run_pre_sandbox_init) {
+     // Now that the broker process has been forked from a single-threaded
 diff --git a/content/utility/on_device_model/on_device_model_sandbox_init.h b/content/utility/on_device_model/on_device_model_sandbox_init.h
-index 83be46b73d..98bdb985c9 100644
+index f4ab406f4e..336a9de13f 100644
 --- a/content/utility/on_device_model/on_device_model_sandbox_init.h
 +++ b/content/utility/on_device_model/on_device_model_sandbox_init.h
 @@ -11,6 +11,10 @@
@@ -25049,7 +25050,7 @@ index 83be46b73d..98bdb985c9 100644
 +#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_BSD)
  void AddSandboxLinuxOptions(sandbox::policy::SandboxLinux::Options& options);
  
- [[nodiscard]] bool PreSandboxHook(
+ // Starts the syscall broker and preloads GPU libraries. When
 diff --git a/content/utility/services.cc b/content/utility/services.cc
 index 399e1199a7..0c19fb9f21 100644
 --- a/content/utility/services.cc
@@ -25206,7 +25207,7 @@ index e26af2b8de..68b9510b4a 100644
  #endif
  };
 diff --git a/content/utility/utility_main.cc b/content/utility/utility_main.cc
-index fc974f87ae..80322ccd7c 100644
+index 7439e6276c..9468e686b5 100644
 --- a/content/utility/utility_main.cc
 +++ b/content/utility/utility_main.cc
 @@ -45,22 +45,31 @@
@@ -25289,7 +25290,7 @@ index fc974f87ae..80322ccd7c 100644
  
    // Initializes the sandbox before any threads are created.
    // TODO(jorgelo): move this after GTK initialization when we enable a strict
-@@ -360,13 +372,13 @@ int UtilityMain(MainFunctionParams parameters) {
+@@ -363,13 +375,13 @@ int UtilityMain(MainFunctionParams parameters) {
                           parameters.command_line->GetSwitchValuePath(
                               speech::GetSodaBinaryPathSwitch()));
        break;
@@ -25305,7 +25306,7 @@ index fc974f87ae..80322ccd7c 100644
      case sandbox::mojom::Sandbox::kOnDeviceTranslation:
        pre_sandbox_hook = base::BindOnce(
            &on_device_translation::OnDeviceTranslationSandboxHook);
-@@ -383,7 +395,7 @@ int UtilityMain(MainFunctionParams parameters) {
+@@ -386,7 +398,7 @@ int UtilityMain(MainFunctionParams parameters) {
  #else
        NOTREACHED();
  #endif
@@ -25314,7 +25315,7 @@ index fc974f87ae..80322ccd7c 100644
      case sandbox::mojom::Sandbox::kShapeDetection:
        pre_sandbox_hook =
            base::BindOnce(&shape_detection::ShapeDetectionPreSandboxHook);
-@@ -412,11 +424,17 @@ int UtilityMain(MainFunctionParams parameters) {
+@@ -415,11 +427,17 @@ int UtilityMain(MainFunctionParams parameters) {
      default:
        break;
    }
@@ -26235,7 +26236,7 @@ index 3a7acfd233..fdfd70cc98 100644
  #elif BUILDFLAG(IS_WIN)
    return gfx::GpuMemoryBufferType::DXGI_SHARED_HANDLE;
 diff --git a/gpu/command_buffer/service/shared_image/dawn_ozone_image_representation.cc b/gpu/command_buffer/service/shared_image/dawn_ozone_image_representation.cc
-index b1cf8912af..652a46f708 100644
+index 003d878b0d..5835667221 100644
 --- a/gpu/command_buffer/service/shared_image/dawn_ozone_image_representation.cc
 +++ b/gpu/command_buffer/service/shared_image/dawn_ozone_image_representation.cc
 @@ -199,6 +199,7 @@ void DawnOzoneImageRepresentation::EndAccess() {
@@ -26246,7 +26247,7 @@ index b1cf8912af..652a46f708 100644
    wgpu::SharedTextureMemoryEndAccessState end_access_desc = {};
    wgpu::SharedTextureMemoryVkImageLayoutEndState end_layout{};
    end_access_desc.nextInChain = &end_layout;
-@@ -249,6 +250,12 @@ void DawnOzoneImageRepresentation::EndAccess() {
+@@ -246,6 +247,12 @@ void DawnOzoneImageRepresentation::EndAccess() {
  
    texture_.Destroy();
    texture_ = nullptr;
@@ -29761,7 +29762,7 @@ index a05e25c1e5..2b26c5087b 100644
      foreach(base_path, output_file_base_paths) {
        filename = get_path_info(base_path, "file")
 diff --git a/net/BUILD.gn b/net/BUILD.gn
-index 67db0dea15..7cbf01ce0b 100644
+index 5a36a90a6c..bacaf65e8c 100644
 --- a/net/BUILD.gn
 +++ b/net/BUILD.gn
 @@ -104,7 +104,7 @@ net_configs = [
@@ -29820,7 +29821,7 @@ index 67db0dea15..7cbf01ce0b 100644
      sources += [
        "base/address_tracker_linux_test_util.cc",
        "base/address_tracker_linux_test_util.h",
-@@ -3337,7 +3350,7 @@ target(_test_target_type, "net_unittests") {
+@@ -3338,7 +3351,7 @@ target(_test_target_type, "net_unittests") {
      ]
    }
  
@@ -29829,7 +29830,7 @@ index 67db0dea15..7cbf01ce0b 100644
      sources += [
        "base/network_change_notifier_linux_unittest.cc",
        "proxy_resolution/linux/linux_system_proxy_resolution_service_unittest.cc",
-@@ -3345,7 +3358,7 @@ target(_test_target_type, "net_unittests") {
+@@ -3346,7 +3359,7 @@ target(_test_target_type, "net_unittests") {
      ]
    }
  
@@ -29838,7 +29839,7 @@ index 67db0dea15..7cbf01ce0b 100644
      sources += [
        "base/address_tracker_linux_unittest.cc",
        "base/network_interfaces_linux_unittest.cc",
-@@ -3491,6 +3504,10 @@ target(_test_target_type, "net_unittests") {
+@@ -3492,6 +3505,10 @@ target(_test_target_type, "net_unittests") {
      ]
    }
  
@@ -29849,7 +29850,7 @@ index 67db0dea15..7cbf01ce0b 100644
    if (enable_websockets) {
      sources += [
        "server/http_connection_unittest.cc",
-@@ -3549,7 +3566,7 @@ target(_test_target_type, "net_unittests") {
+@@ -3550,7 +3567,7 @@ target(_test_target_type, "net_unittests") {
    ]
    data_deps = [ "//testing/buildbot/filters:net_unittests_filters" ]
  
@@ -29858,7 +29859,7 @@ index 67db0dea15..7cbf01ce0b 100644
      sources += [ "tools/quic/quic_simple_server_test.cc" ]
    }
  
-@@ -3685,7 +3702,7 @@ target(_test_target_type, "net_unittests") {
+@@ -3686,7 +3703,7 @@ target(_test_target_type, "net_unittests") {
    }
  
    # Use getifaddrs() on POSIX platforms, except Linux.
@@ -29868,7 +29869,7 @@ index 67db0dea15..7cbf01ce0b 100644
    }
  
 diff --git a/net/base/features.cc b/net/base/features.cc
-index 8a0219c435..ea43974cb1 100644
+index e3e7fba8ce..50d6c1493c 100644
 --- a/net/base/features.cc
 +++ b/net/base/features.cc
 @@ -40,7 +40,7 @@ BASE_FEATURE(kDeriveConnectionTypeFromCapabilities,
@@ -37101,7 +37102,7 @@ index ebc6e1788b..ada3c68e54 100644
      ]
    }
 diff --git a/services/network/network_context.cc b/services/network/network_context.cc
-index b8e4c44459..a1cffa897c 100644
+index 512fd635fa..4672da2b63 100644
 --- a/services/network/network_context.cc
 +++ b/services/network/network_context.cc
 @@ -748,7 +748,7 @@ NetworkContext::NetworkContextHttpAuthPreferences::
@@ -37132,7 +37133,7 @@ index b8e4c44459..a1cffa897c 100644
      builder.SetMojoSystemProxyResolver(
          std::move(params_->system_proxy_resolver));
 diff --git a/services/network/network_context.h b/services/network/network_context.h
-index 3b9f6050b8..621a077019 100644
+index ad2da9aa51..7352584dfc 100644
 --- a/services/network/network_context.h
 +++ b/services/network/network_context.h
 @@ -865,7 +865,7 @@ class COMPONENT_EXPORT(NETWORK_SERVICE) NetworkContext
@@ -38984,7 +38985,7 @@ index 28819bf670..7ab435e951 100644
        // on Linux and remove the below code, which results in "Copy Image" and
        // "Save Image To" being grayed out in the context menu.
 diff --git a/third_party/blink/renderer/core/paint/paint_layer.cc b/third_party/blink/renderer/core/paint/paint_layer.cc
-index f0830741eb..a7bc5fe5ed 100644
+index a1274406ea..08d97b22af 100644
 --- a/third_party/blink/renderer/core/paint/paint_layer.cc
 +++ b/third_party/blink/renderer/core/paint/paint_layer.cc
 @@ -125,7 +125,7 @@ namespace blink {
@@ -39128,10 +39129,10 @@ index 217fbfbbc0..d93bda28c1 100644
          expected_priority == base::ThreadType::kPresentation) {
        EXPECT_EQ(actual_priority, base::ThreadType::kDefault);
 diff --git a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
-index 44aa417551..fcd419b2fc 100644
+index afc98792b6..f6d34a315e 100644
 --- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
 +++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
-@@ -6861,7 +6861,7 @@ void WebGLRenderingContextBase::TexImageHelperMediaVideoFrame(
+@@ -6849,7 +6849,7 @@ void WebGLRenderingContextBase::TexImageHelperMediaVideoFrame(
    // unmultiply has been requested or we need to never premultiply for Image
    // creation from a VideoFrame.
  
@@ -39377,7 +39378,7 @@ index 11dd6c39d6..acd55b094c 100644
    mojo::Remote<mojom::blink::EmbeddedFrameSinkProvider> provider;
    Platform::Current()->GetBrowserInterfaceBroker()->GetInterface(
 diff --git a/third_party/blink/renderer/platform/graphics/canvas_non_2d_resource_provider.cc b/third_party/blink/renderer/platform/graphics/canvas_non_2d_resource_provider.cc
-index 6442727273..22abb0f720 100644
+index 6be75d44eb..379313aec4 100644
 --- a/third_party/blink/renderer/platform/graphics/canvas_non_2d_resource_provider.cc
 +++ b/third_party/blink/renderer/platform/graphics/canvas_non_2d_resource_provider.cc
 @@ -91,7 +91,7 @@ CanvasNon2DResourceProvider::Create(
@@ -39468,7 +39469,7 @@ index 84263bcc03..65566007e8 100644
  #else
    return false;
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 4a254ce267..cbfa9a7038 100644
+index 1ecb4016cb..06fb372607 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 @@ -514,7 +514,7 @@
@@ -39516,7 +39517,7 @@ index 4a254ce267..cbfa9a7038 100644
        base_feature: "WebAppEnableAppTitle",
      },
      {
-@@ -1608,7 +1608,7 @@
+@@ -1613,7 +1613,7 @@
        name: "CSPHashesV1",
        base_feature: "none",
        origin_trial_feature_name: "CSPExtendedScriptSrcHashes",
@@ -39525,7 +39526,7 @@ index 4a254ce267..cbfa9a7038 100644
        status: "experimental",
        public: true,
      },
-@@ -2678,7 +2678,7 @@
+@@ -2689,7 +2689,7 @@
        name: "DocumentIsolationPolicy",
        status: "experimental",
        origin_trial_feature_name: "DocumentIsolationPolicy",
@@ -39534,7 +39535,7 @@ index 4a254ce267..cbfa9a7038 100644
        base_feature: "none",
      },
      {
-@@ -2903,7 +2903,7 @@
+@@ -2919,7 +2919,7 @@
        public: true,
        origin_trial_feature_name: "EmailVerificationProtocol",
        origin_trial_allows_third_party: true,
@@ -39543,7 +39544,7 @@ index 4a254ce267..cbfa9a7038 100644
        status: "experimental",
        base_feature: "none",
        browser_process_read_access: true,
-@@ -3123,7 +3123,7 @@
+@@ -3139,7 +3139,7 @@
        base_feature: "none",
        public: true,
        origin_trial_feature_name: "FedCmMultipleIdentityProviders",
@@ -39552,7 +39553,7 @@ index 4a254ce267..cbfa9a7038 100644
        origin_trial_allows_third_party: true,
      },
      {
-@@ -7223,7 +7223,7 @@
+@@ -7305,7 +7305,7 @@
        name: "UnrestrictedSharedArrayBuffer",
        base_feature: "none",
        origin_trial_feature_name: "UnrestrictedSharedArrayBuffer",
@@ -39561,7 +39562,7 @@ index 4a254ce267..cbfa9a7038 100644
      },
      // Enables using policy-controlled feature "usb-unrestricted" to allow
      // isolated context to access protected USB interface classes and to
-@@ -7484,7 +7484,7 @@
+@@ -7566,7 +7566,7 @@
      {
        name: "WebAppScopeExtensions",
        origin_trial_feature_name: "WebAppScopeExtensions",
@@ -39610,7 +39611,7 @@ index 68b2839255..f7c4bafabf 100644
  
  // Annotations require buffers to begin on an 8-byte boundary. See
 diff --git a/third_party/blink/renderer/platform/wtf/math_extras.h b/third_party/blink/renderer/platform/wtf/math_extras.h
-index a0c67db038..4feaa6d258 100644
+index 4da3b7e872..7770d547fa 100644
 --- a/third_party/blink/renderer/platform/wtf/math_extras.h
 +++ b/third_party/blink/renderer/platform/wtf/math_extras.h
 @@ -109,6 +109,10 @@ constexpr float Grad2turn(float g) {
@@ -40386,10 +40387,10 @@ index 7ffe8244ec..0521dc6ba1 100644
  #endif
        return absl::UnavailableError(message);
 diff --git a/third_party/ffmpeg/BUILD.gn b/third_party/ffmpeg/BUILD.gn
-index a00ce51d43..a2e4820564 100644
+index d4a3c8f219..a3c14bc4c4 100644
 --- a/third_party/ffmpeg/BUILD.gn
 +++ b/third_party/ffmpeg/BUILD.gn
-@@ -389,7 +389,6 @@ target(link_target_type, "ffmpeg_internal") {
+@@ -399,7 +399,6 @@ target(link_target_type, "ffmpeg_internal") {
        libs += [
          "m",
          "z",
@@ -40630,10 +40631,10 @@ index 29f8862b1a..a03c807574 100644
    ABSL_ASSERT(ok);
  #elif BUILDFLAG(IS_IOS)
 diff --git a/third_party/leveldatabase/env_chromium.cc b/third_party/leveldatabase/env_chromium.cc
-index a3eea3b5d6..f532773616 100644
+index 083b11b80e..797809a251 100644
 --- a/third_party/leveldatabase/env_chromium.cc
 +++ b/third_party/leveldatabase/env_chromium.cc
-@@ -334,7 +334,8 @@ ChromiumWritableFile::ChromiumWritableFile(const std::string& fname,
+@@ -338,7 +338,8 @@ ChromiumWritableFile::ChromiumWritableFile(const std::string& fname,
  
  Status ChromiumWritableFile::SyncParent() {
    TRACE_EVENT0("leveldb", "SyncParent");
@@ -48009,7 +48010,7 @@ index fb96d560d4..c0cd35eda7 100644
  DesktopWindowTreeHost* DesktopWindowTreeHost::Create(
      internal::NativeWidgetDelegate* native_widget_delegate,
 diff --git a/ui/views/widget/widget.cc b/ui/views/widget/widget.cc
-index 27af22bbd9..ef3622f4f8 100644
+index ffeaab7357..4a9e48e9c8 100644
 --- a/ui/views/widget/widget.cc
 +++ b/ui/views/widget/widget.cc
 @@ -73,7 +73,7 @@
@@ -48021,7 +48022,7 @@ index 27af22bbd9..ef3622f4f8 100644
  #include "ui/linux/linux_ui.h"
  #endif
  
-@@ -2825,7 +2825,7 @@ const ui::NativeTheme* Widget::GetNativeTheme() const {
+@@ -2829,7 +2829,7 @@ const ui::NativeTheme* Widget::GetNativeTheme() const {
      return parent_->GetNativeTheme();
    }
  
@@ -48715,7 +48716,7 @@ index 686a972c59..7a7a9d7e69 100644
  #include "src/logging/log.h"
  
 diff --git a/v8/src/execution/isolate.cc b/v8/src/execution/isolate.cc
-index cecce29db9..8067f4de31 100644
+index 7067971e89..70cd9e1695 100644
 --- a/v8/src/execution/isolate.cc
 +++ b/v8/src/execution/isolate.cc
 @@ -181,6 +181,10 @@

@@ -287,10 +287,10 @@ index 3e9eaa7d4a..21ea790d09 100644
    // errors occurred.
    if (!AreKeventValuesValid(&updates[0], count)) {
 diff --git a/base/logging_unittest.cc b/base/logging_unittest.cc
-index 59b22212b4..0c4636f43f 100644
+index 26a7702ad9..e8d1a9eda4 100644
 --- a/base/logging_unittest.cc
 +++ b/base/logging_unittest.cc
-@@ -614,7 +614,7 @@ void CheckCrashTestSighandler(int, siginfo_t* info, void* context_ptr) {
+@@ -621,7 +621,7 @@ void CheckCrashTestSighandler(int, siginfo_t* info, void* context_ptr) {
    // need the arch-specific boilerplate below, which is inspired by breakpad.
    // At the same time, on OSX, ucontext.h is deprecated but si_addr works fine.
    uintptr_t crash_addr = 0;
@@ -492,7 +492,7 @@ index 5b26e3d0d5..412a4be845 100644
    results_tracker_.AddGlobalTag("OS_POSIX");
  #endif
 diff --git a/base/threading/platform_thread_posix.cc b/base/threading/platform_thread_posix.cc
-index f9b1c93083..aec1d4ca18 100644
+index 897c334df7..235ba0f443 100644
 --- a/base/threading/platform_thread_posix.cc
 +++ b/base/threading/platform_thread_posix.cc
 @@ -7,8 +7,12 @@
@@ -508,7 +508,7 @@ index f9b1c93083..aec1d4ca18 100644
  #include <sched.h>
  #include <stddef.h>
  #include <stdint.h>
-@@ -280,6 +284,8 @@ PlatformThreadId PlatformThreadBase::CurrentId() {
+@@ -293,6 +297,8 @@ PlatformThreadId PlatformThreadBase::CurrentId() {
    return PlatformThreadId(static_cast<uint64_t>(getthrid()));
  #elif BUILDFLAG(IS_FREEBSD)
    return PlatformThreadId(static_cast<uint64_t>(pthread_getthreadid_np()));
@@ -2472,7 +2472,7 @@ index 6246e248f0..cf4314635c 100755
  
  
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 5724241bdf..cbfa9a7038 100644
+index 34a3c37401..06fb372607 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 @@ -514,7 +514,7 @@
@@ -2520,7 +2520,7 @@ index 5724241bdf..cbfa9a7038 100644
        base_feature: "WebAppEnableAppTitle",
      },
      {
-@@ -1608,7 +1608,7 @@
+@@ -1613,7 +1613,7 @@
        name: "CSPHashesV1",
        base_feature: "none",
        origin_trial_feature_name: "CSPExtendedScriptSrcHashes",
@@ -2529,7 +2529,7 @@ index 5724241bdf..cbfa9a7038 100644
        status: "experimental",
        public: true,
      },
-@@ -2678,7 +2678,7 @@
+@@ -2689,7 +2689,7 @@
        name: "DocumentIsolationPolicy",
        status: "experimental",
        origin_trial_feature_name: "DocumentIsolationPolicy",
@@ -2538,7 +2538,7 @@ index 5724241bdf..cbfa9a7038 100644
        base_feature: "none",
      },
      {
-@@ -2903,7 +2903,7 @@
+@@ -2919,7 +2919,7 @@
        public: true,
        origin_trial_feature_name: "EmailVerificationProtocol",
        origin_trial_allows_third_party: true,
@@ -2547,7 +2547,7 @@ index 5724241bdf..cbfa9a7038 100644
        status: "experimental",
        base_feature: "none",
        browser_process_read_access: true,
-@@ -3123,7 +3123,7 @@
+@@ -3139,7 +3139,7 @@
        base_feature: "none",
        public: true,
        origin_trial_feature_name: "FedCmMultipleIdentityProviders",
@@ -2556,7 +2556,7 @@ index 5724241bdf..cbfa9a7038 100644
        origin_trial_allows_third_party: true,
      },
      {
-@@ -7223,7 +7223,7 @@
+@@ -7305,7 +7305,7 @@
        name: "UnrestrictedSharedArrayBuffer",
        base_feature: "none",
        origin_trial_feature_name: "UnrestrictedSharedArrayBuffer",
@@ -2565,7 +2565,7 @@ index 5724241bdf..cbfa9a7038 100644
      },
      // Enables using policy-controlled feature "usb-unrestricted" to allow
      // isolated context to access protected USB interface classes and to
-@@ -7484,7 +7484,7 @@
+@@ -7566,7 +7566,7 @@
      {
        name: "WebAppScopeExtensions",
        origin_trial_feature_name: "WebAppScopeExtensions",
