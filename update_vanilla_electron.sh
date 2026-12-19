@@ -32,6 +32,7 @@ _m_ver=$(getver 7)
 _eng_ver=$(getver 8)
 _rollup_ver=$(getver 9)
 _sparkle_ver=$(getver 10)
+_ts_ver=$(getver 11)
 
 if [ "$_c_ver" = "" ]; then
     echo "Error: not found electron version $e_ver in electron.versions"

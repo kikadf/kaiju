@@ -1,17 +1,43 @@
-commit 20fd7f69b0d30790381dd0bbfa6029257a57631e
+commit 36d3849f81d50562dff0e83d3a23f72d7a795683
 Author: kikadf <kikadf.01@gmail.com>
-Date:   Mon Dec 14 17:42:19 2026 +0100
+Date:   Sat Dec 19 17:09:53 2026 +0100
 
     Fix electron patchset
 
 diff --git a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
-index 2382396af5..9e42dbdbdc 100644
+index f386598875..aec75a5681 100644
 --- a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
 +++ b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
-@@ -360,215 +360,49 @@ bool MaybeIsLocalUNCPath(const base::FilePath& path) {
+@@ -407,319 +407,10 @@ bool IsAllowedWslHomePath(const base::FilePath& path) {
  }
  #endif
  
+-#if BUILDFLAG(IS_MAC)
+-// Returns a file path with the "/System/Volumes/Data" firmlink prefix stripped,
+-// mapping paths on the macOS Data volume back to the root "/" namespace.
+-//
+-// On macOS 10.15+, storage is split into a read-only System volume mounted at
+-// "/" and a read-write Data volume mounted at "/System/Volumes/Data". APFS
+-// firmlinks map system directories (e.g., "/Users", "/Applications",
+-// "/Library") between the two volumes without modifying standard POSIX
+-// `realpath` representations. Stripping this prefix allows blocklist rules
+-// defined against root-relative paths to match targets accessed through the
+-// Data volume firmlink path.
+-base::FilePath MaybeStripMacDataVolumePrefix(const base::FilePath& path) {
+-  static constexpr base::FilePath::CharType kDataVolumePrefix[] =
+-      FILE_PATH_LITERAL("/System/Volumes/Data");
+-  base::FilePath data_volume_prefix(kDataVolumePrefix);
+-  if (path == data_volume_prefix) {
+-    return base::FilePath(FILE_PATH_LITERAL("/"));
+-  }
+-  base::FilePath stripped_path(FILE_PATH_LITERAL("/"));
+-  if (data_volume_prefix.AppendRelativePath(path, &stripped_path)) {
+-    return stripped_path;
+-  }
+-  return path;
+-}
+-#endif
+-
 -// A wrapper around `base::NormalizeFilePath` that returns its result instead of
 -// using an out parameter.
 -base::FilePath NormalizeFilePath(const base::FilePath& path) {
@@ -34,6 +60,20 @@ index 2382396af5..9e42dbdbdc 100644
 -    return absolute_path;
 -  }
 -  CHECK_EQ(path.empty(), normalized_path.empty());
+-  return normalized_path;
+-}
+-
+-// Normalizes `path` for sensitive directory blocklist checking. Resolves
+-// symbolic links and canonicalizes the path when `should_normalize_file_path`
+-// is true. On macOS, additionally strips the "/System/Volumes/Data" firmlink
+-// prefix so paths on the Data volume map onto the root "/" blocklist namespace.
+-base::FilePath NormalizeFilePathForBlocklist(const base::FilePath& path,
+-                                             bool should_normalize_file_path) {
+-  base::FilePath normalized_path =
+-      should_normalize_file_path ? NormalizeFilePath(path) : path;
+-#if BUILDFLAG(IS_MAC)
+-  normalized_path = MaybeStripMacDataVolumePrefix(normalized_path);
+-#endif
 -  return normalized_path;
 -}
 -
@@ -71,6 +111,48 @@ index 2382396af5..9e42dbdbdc 100644
 -      // And limit access to ~/.gnupg as well.
 -      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".gnupg"),
 -                                BlockType::kBlockAllChildren),
+-      // ~/.config holds configuration for many cross-platform tools, so block
+-      // it on all platforms, see crbug.com/569012015.
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".config"),
+-                                BlockType::kBlockAllChildren),
+-      // ~/.cache holds caches and virtual environments for cross-platform
+-      // tools, so block it on all platforms, see crbug.com/577400245.
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".cache"),
+-                                BlockType::kBlockAllChildren),
+-      // Shell startup files in the home directory, including the ones read by
+-      // Git Bash on Windows, see crbug.com/558362029.
+-      BlockPath::CreateRelative(base::DIR_HOME,
+-                                FILE_PATH_LITERAL(".bash_profile"),
+-                                BlockType::kBlockAllChildren),
+-      BlockPath::CreateRelative(base::DIR_HOME,
+-                                FILE_PATH_LITERAL(".bash_login"),
+-                                BlockType::kBlockAllChildren),
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".bashrc"),
+-                                BlockType::kBlockAllChildren),
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".profile"),
+-                                BlockType::kBlockAllChildren),
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".zshenv"),
+-                                BlockType::kBlockAllChildren),
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".zprofile"),
+-                                BlockType::kBlockAllChildren),
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".zshrc"),
+-                                BlockType::kBlockAllChildren),
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".zlogin"),
+-                                BlockType::kBlockAllChildren),
+-      // Block write access to */.git by default (covering .git directory and
+-      // gitfile creation, config, hooks, modules, commondir, worktrees, info,
+-      // and arbitrary subdirectories); `ShouldBlockAccessToGitPath()` carves
+-      // out safe repository data, ref, and index paths under an existing .git
+-      // directory so web-based Git clients (e.g. isomorphic-git) continue to
+-      // work. See crbug.com/465668234, crbug.com/553115714,
+-      // crbug.com/571913154, crbug.com/572269631, and crbug.com/577352729.
+-      BlockPath::CreateSuffix(FILE_PATH_LITERAL(".git"),
+-                              BlockType::kBlockWrite),
+-      // Block write access to */.mvn, which holds Maven project and JVM
+-      // configuration (such as jvm.config, maven.config, and extensions.xml),
+-      // see crbug.com/578500839.
+-      BlockPath::CreateSuffix(FILE_PATH_LITERAL(".mvn"),
+-                              BlockType::kBlockWrite),
 -#if BUILDFLAG(IS_WIN)
 -      // Some Windows specific directories to block, basically all apps, the
 -      // operating system itself, as well as configuration data for apps.
@@ -94,12 +176,17 @@ index 2382396af5..9e42dbdbdc 100644
 -      // directory, but not whole directories.
 -      BlockPath::CreateRelative(base::DIR_IE_INTERNET_CACHE,
 -                                BlockType::kBlockNestedDirectories),
--      // Block */.git/hooks on Windows, see crbug.com/465668234.
--      BlockPath::CreateSuffix(FILE_PATH_LITERAL(".git/hooks"),
--                              BlockType::kBlockWrite),
 -#endif
 -#if BUILDFLAG(IS_MAC)
 -      // Similar Mac specific blocks.
+-      // Block access to /System/Volumes (internal system and container
+-      // volumes).
+-      BlockPath::CreateAbsolute(FILE_PATH_LITERAL("/System/Volumes"),
+-                                BlockType::kBlockAllChildren),
+-      // Block access to devices via /dev, matching Linux, see
+-      // crbug.com/569012543.
+-      BlockPath::CreateAbsolute(FILE_PATH_LITERAL("/dev"),
+-                                BlockType::kBlockAllChildren),
 -      BlockPath::CreateRelative(base::DIR_APP_DATA,
 -                                BlockType::kBlockAllChildren),
 -      // Block access to the current bundle directory.
@@ -150,16 +237,32 @@ index 2382396af5..9e42dbdbdc 100644
 -                                BlockType::kBlockAllChildren),
 -      BlockPath::CreateAbsolute(FILE_PATH_LITERAL("/etc"),
 -                                BlockType::kBlockAllChildren),
--      // And block all of ~/.config, matching the similar restrictions on mac
--      // and windows.
--      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".config"),
+-      // And runtime data in /run, including per-session runtime directories
+-      // (/run/user/<uid>, the default $XDG_RUNTIME_DIR), see
+-      // crbug.com/577376424.
+-      BlockPath::CreateAbsolute(FILE_PATH_LITERAL("/run"),
 -                                BlockType::kBlockAllChildren),
 -      // Block ~/.dbus as well, just in case, although there probably isn't much
 -      // a website can do with access to that directory and its contents.
 -      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".dbus"),
 -                                BlockType::kBlockAllChildren),
--      // And block all of ~/.cache, matching the similar restrictions on mac
--      // and windows.
+-      // Block per-user application data, see crbug.com/561996724.
+-      BlockPath::CreateRelative(base::DIR_HOME,
+-                                FILE_PATH_LITERAL(".local/share"),
+-                                BlockType::kBlockAllChildren),
+-      // Block the legacy per-user fontconfig configuration, see
+-      // crbug.com/559780982. The current location is under ~/.config.
+-      BlockPath::CreateRelative(base::DIR_HOME,
+-                                FILE_PATH_LITERAL(".fonts.conf"),
+-                                BlockType::kBlockAllChildren),
+-      BlockPath::CreateRelative(base::DIR_HOME,
+-                                FILE_PATH_LITERAL(".fonts.conf.d"),
+-                                BlockType::kBlockAllChildren),
+-      // Block the per-user NSS database, see crbug.com/557367241.
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".pki"),
+-                                BlockType::kBlockAllChildren),
+-      // Also block base::DIR_CACHE to cover $XDG_CACHE_HOME overrides on Linux
+-      // and ChromeOS, and the app cache directory on Android.
 -      BlockPath::CreateRelative(base::DIR_CACHE, BlockType::kBlockAllChildren),
 -#endif
 -#if BUILDFLAG(IS_ANDROID)
@@ -202,21 +305,7 @@ index 2382396af5..9e42dbdbdc 100644
 -                                    &path)) {
 -          continue;
 -        }
-+// This patch moves the deleted content from this file over to
-+// chrome/browser/file_system_access/chrome_file_system_access_permission_context.h.
-+// NOTE IF THERE IS A CONFLICT ABOVE, you will need to copy the changes in the
-+// removed block over to chrome_file_system_access_permission_context.h.
-+
-+// Returns true if `child_components` is the same as or a descendant of
-+// `parent_components`, ignoring case differences.
-+bool IsPathOrDescendantIgnoreCase(
-+    const std::vector<base::FilePath::StringType>& parent_components,
-+    const std::vector<base::FilePath::StringType>& child_components) {
-+  if (parent_components.empty() ||
-+      parent_components.size() > child_components.size()) {
-+    return false;
-+  }
- 
+-
 -        if (blocked_path.path) {
 -          path = path.Append(blocked_path.path);
 -        }
@@ -228,43 +317,35 @@ index 2382396af5..9e42dbdbdc 100644
 -        continue;
 -      }
 -    }
-+  return std::equal(parent_components.begin(), parent_components.end(),
-+                    child_components.begin(),
-+                    base::FilePath::CompareEqualIgnoreCase);
-+}
- 
+-
 -    block_path_rules->block_path_rules_.emplace_back(
--        should_normalize_file_path ? NormalizeFilePath(path) : path,
+-        NormalizeFilePathForBlocklist(path, should_normalize_file_path),
 -        blocked_path.block_type);
-+// Returns true if `child_path` is the same as or a descendant of
-+// `parent_path`, ignoring case differences. Unlike
-+// `base::FilePath::IsParent()`, this handles case-variant paths returned by
-+// native pickers on case-insensitive filesystems.
-+bool IsPathOrDescendantIgnoreCase(
-+    const base::FilePath& parent_path,
-+    const std::vector<base::FilePath::StringType>& parent_components,
-+    const base::FilePath& child_path) {
-+  // Fast path: Exact match or case-sensitive parent match.
-+  if (child_path == parent_path || parent_path.IsParent(child_path)) {
-+    return true;
-   }
-+  return IsPathOrDescendantIgnoreCase(parent_components,
-+                                      child_path.GetComponents());
-+}
- 
+-  }
+-
 -  return block_path_rules;
-+// Returns true if `parent_components` is a strict parent of
-+// `child_components`, ignoring case differences.
-+bool IsParentIgnoreCase(
-+    const std::vector<base::FilePath::StringType>& parent_components,
-+    const std::vector<base::FilePath::StringType>& child_components) {
-+  return parent_components.size() < child_components.size() &&
-+         IsPathOrDescendantIgnoreCase(parent_components, child_components);
- }
+-}
++// This patch moves the deleted content from this file over to
++// chrome/browser/file_system_access/chrome_file_system_access_permission_context.h.
++// NOTE IF THERE IS A CONFLICT ABOVE, you will need to copy the changes in the
++// removed block over to chrome_file_system_access_permission_context.h.
  
- // Checks if `path` should be blocked by the `rules`.
+ // Returns true if `child_components` is the same as or a descendant of
+ // `parent_components`, ignoring case differences.
+diff --git a/chrome/browser/headless/headless_mode_init.cc b/chrome/browser/headless/headless_mode_init.cc
+index 8bc4858d24..1b09d4c778 100644
+--- a/chrome/browser/headless/headless_mode_init.cc
++++ b/chrome/browser/headless/headless_mode_init.cc
+@@ -25,6 +25,7 @@
+ #include "content/public/common/content_switches.h"
+ 
+ #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
++#include "components/headless/gpu_util/headless_gpu_util.h"  // nogncheck
+ #include "ui/gl/gl_switches.h"               // nogncheck
+ #include "ui/ozone/public/ozone_switches.h"  // nogncheck
+ #endif
 diff --git a/chrome/browser/process_singleton_posix.cc b/chrome/browser/process_singleton_posix.cc
-index 0bd1e387e2..da9a485a05 100644
+index d8441d2826..632983a752 100644
 --- a/chrome/browser/process_singleton_posix.cc
 +++ b/chrome/browser/process_singleton_posix.cc
 @@ -105,7 +105,7 @@
@@ -277,10 +358,10 @@ index 0bd1e387e2..da9a485a05 100644
  #endif
  
 diff --git a/content/browser/child_process_launcher_helper_linux.cc b/content/browser/child_process_launcher_helper_linux.cc
-index c188cd72bc..bf5185172d 100644
+index 771635fe3e..0db0945b5f 100644
 --- a/content/browser/child_process_launcher_helper_linux.cc
 +++ b/content/browser/child_process_launcher_helper_linux.cc
-@@ -73,7 +73,23 @@ bool ChildProcessLauncherHelper::BeforeLaunchOnLauncherThread(
+@@ -74,7 +74,23 @@ bool ChildProcessLauncherHelper::BeforeLaunchOnLauncherThread(
        options->fds_to_remap.emplace_back(sandbox_fd, GetSandboxFD());
      }
  
@@ -303,12 +384,139 @@ index c188cd72bc..bf5185172d 100644
 +    options->clear_environment = !delegate_->ShouldInheritEnvironment();
    } else {
  #if !BUILDFLAG(IS_BSD)
-     DCHECK(GetZygoteForLaunch());
+     CHECK(GetZygoteForLaunch(), base::NotFatalUntil::M159);
+diff --git a/content/utility/on_device_model/on_device_model_sandbox_init.cc b/content/utility/on_device_model/on_device_model_sandbox_init.cc
+index 0605b48c06..bee150662a 100644
+--- a/content/utility/on_device_model/on_device_model_sandbox_init.cc
++++ b/content/utility/on_device_model/on_device_model_sandbox_init.cc
+@@ -19,10 +19,16 @@
+ #endif
+ 
+ #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_BSD)
++#include <dlfcn.h>
+ #include <errno.h>
++#include <sys/stat.h>
++#include <sys/sysmacros.h>
+ 
++#include "base/files/file_enumerator.h"
++#include "base/strings/stringprintf.h"
+ #include "content/common/gpu_pre_sandbox_hook_linux.h"
+ #include "gpu/config/gpu_info_collector.h"  // nogncheck
++#include "sandbox/policy/features.h"
+ #if BUILDFLAG(IS_BSD)
+ #include "sandbox/policy/sandbox.h"
+ #else
+@@ -184,11 +190,25 @@ bool PreSandboxInit() {
+         }
+       }
+     }
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
++    // Pin the Vulkan loader selected by Dawn. Must run while `instance` is in
++    // scope: it holds the loader via VulkanInstance::mVulkanLib, dlopen()ed
++    // with RTLD_NOW and dlclose()d on destruction
++    // (third_party/dawn/src/dawn/common/DynamicLib.cpp). RTLD_NOLOAD finds it
++    // by SONAME without loading anything; RTLD_NODELETE keeps it loaded after
++    // `instance` is destroyed, so later dlopen("libvulkan.so.1") calls (e.g.
++    // content::LoadLibrariesForGpu()) reuse it instead of loading another copy.
++    dlopen("libvulkan.so.1", RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE);
++#endif
+ #endif
+   }
+   return true;
+ }
+ 
++bool WasPreSandboxInitCalled() {
++  return g_pre_sandbox_init_called;
++}
++
+ #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_BSD)
+ void AddSandboxLinuxOptions(sandbox::policy::SandboxLinux::Options& options) {
+   // Make sure any necessary vendor-specific options are set.
+@@ -212,16 +232,33 @@ void AddSandboxLinuxOptions(sandbox::policy::SandboxLinux::Options& options) {
+   }
+ }
+ 
+-bool PreSandboxHook(sandbox::policy::SandboxLinux::Options options) {
++bool PreSandboxHook(bool run_pre_sandbox_init,
++                    sandbox::policy::SandboxLinux::Options options) {
+ #if !BUILDFLAG(IS_BSD)
+   std::vector<sandbox::syscall_broker::BrokerFilePermission> file_permissions =
+       content::FilePermissionsForGpu(options);
+   file_permissions.push_back(
+       sandbox::syscall_broker::BrokerFilePermission::ReadOnly(
+           "/sys/devices/system/cpu/online"));
++      AddVulkanDriverPermissions(file_permissions);
+ 
+   sandbox::policy::SandboxLinux::GetInstance()->StartBrokerProcess(
+       content::CommandSetForGPU(options), file_permissions, options);
++
++  if (run_pre_sandbox_init) {
++    // Now that the broker process has been forked from a single-threaded
++    // process, warm drivers and load internal libraries. Any threads spawned
++    // here will be synchronized and covered when StartSeccompBPF() applies the
++    // Seccomp-BPF filter via TSYNC immediately following this hook.
++    //
++    // Must run before content::LoadLibrariesForGpu(), whose
++    // dlopen("libvulkan.so.1") would otherwise load a loader other than Dawn's
++    // (e.g. the system one in non-component builds). Dawn would then load
++    // "<module_dir>/libvulkan.so.1" as a second copy.
++    if (!PreSandboxInit()) {
++      return false;
++    }
++  }
+ #endif
+ 
+   if (!content::LoadLibrariesForGpu(options)) {
+diff --git a/content/utility/on_device_model/on_device_model_sandbox_init.h b/content/utility/on_device_model/on_device_model_sandbox_init.h
+index 98bdb985c9..336a9de13f 100644
+--- a/content/utility/on_device_model/on_device_model_sandbox_init.h
++++ b/content/utility/on_device_model/on_device_model_sandbox_init.h
+@@ -42,7 +42,11 @@ bool WasPreSandboxInitCalled();
+ #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_BSD)
+ void AddSandboxLinuxOptions(sandbox::policy::SandboxLinux::Options& options);
+ 
++// Starts the syscall broker and preloads GPU libraries. When
++// `run_pre_sandbox_init` is true, also calls `PreSandboxInit()` after forking
++// the broker so driver-warming threads are not present during fork.
+ [[nodiscard]] bool PreSandboxHook(
++    bool run_pre_sandbox_init,
+     sandbox::policy::SandboxLinux::Options options);
+ #endif
+ 
+diff --git a/content/utility/utility_main.cc b/content/utility/utility_main.cc
+index ccf8baec40..160b5ddb82 100644
+--- a/content/utility/utility_main.cc
++++ b/content/utility/utility_main.cc
+@@ -306,9 +306,15 @@ int UtilityMain(MainFunctionParams parameters) {
+     }
+   }
+ 
++  // On Linux and ChromeOS, `PreSandboxInit()` is deferred to `PreSandboxHook()`
++  // so the broker process can be safely forked before driver warming spawns
++  // threads. Any threads spawned by `PreSandboxInit()` are then covered by
++  // Seccomp-BPF via TSYNC.
++#if !BUILDFLAG(IS_LINUX) && !BUILDFLAG(IS_CHROMEOS)
+   if (utility_sub_type == on_device_model::mojom::OnDeviceModelService::Name_) {
+     CHECK(on_device_model::PreSandboxInit());
+   }
++#endif
+ 
+ #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_BSD)
+ 
+@@ -422,8 +428,6 @@ int UtilityMain(MainFunctionParams parameters) {
+ #if !BUILDFLAG(IS_BSD)
+   if (!sandbox::policy::IsUnsandboxedSandboxType(sandbox_type) &&
+       (parameters.zygote_child || !pre_sandbox_hook.is_null())) {
+-    sandbox_options.use_amd_specific_policies =
+-        ShouldUseAmdGpuPolicy(sandbox_type);
+     sandbox::policy::Sandbox::Initialize(
+         sandbox_type, std::move(pre_sandbox_hook), sandbox_options);
+   }
 diff --git a/net/dns/dns_config_service_posix.cc b/net/dns/dns_config_service_posix.cc
-index 1c4f4bb4a8..69d948ff24 100644
+index a91fd3894c..b1ea9b7131 100644
 --- a/net/dns/dns_config_service_posix.cc
 +++ b/net/dns/dns_config_service_posix.cc
-@@ -146,6 +146,7 @@ class DnsConfigServicePosix::Watcher : public DnsConfigService::Watcher {
+@@ -147,6 +147,7 @@ class DnsConfigServicePosix::Watcher : public DnsConfigService::Watcher {
  #endif
  
      bool success = true;
@@ -316,23 +524,11 @@ index 1c4f4bb4a8..69d948ff24 100644
      if (!config_watcher_.Watch(base::BindRepeating(&Watcher::OnConfigChanged,
                                                     base::Unretained(this)))) {
        LOG(ERROR) << "DNS config watch failed to start.";
-diff --git a/third_party/blink/renderer/core/exported/web_view_impl.cc b/third_party/blink/renderer/core/exported/web_view_impl.cc
-index b7fcf1ee2f..c7e34ede6d 100644
---- a/third_party/blink/renderer/core/exported/web_view_impl.cc
-+++ b/third_party/blink/renderer/core/exported/web_view_impl.cc
-@@ -195,6 +195,7 @@
- #include "third_party/icu/source/common/unicode/uscript.h"
- #include "ui/base/mojom/menu_source_type.mojom-blink.h"
- #include "ui/base/ui_base_features.h"
-+#include "ui/gfx/geometry/rect_f.h"
- #include "ui/gfx/geometry/skia_conversions.h"
- 
- #if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_BSD)
 diff --git a/third_party/blink/renderer/core/page/context_menu_controller.cc b/third_party/blink/renderer/core/page/context_menu_controller.cc
-index e1b4c1ff33..69eee03ce3 100644
+index 3253fbc3ab..bd5e6e6e08 100644
 --- a/third_party/blink/renderer/core/page/context_menu_controller.cc
 +++ b/third_party/blink/renderer/core/page/context_menu_controller.cc
-@@ -680,14 +680,13 @@ bool ContextMenuController::ShowContextMenu(
+@@ -721,14 +721,13 @@ bool ContextMenuController::ShowContextMenu(
      if (potential_image_node != nullptr &&
          IsA<HTMLCanvasElement>(potential_image_node)) {
        data.media_type = mojom::blink::ContextMenuDataMediaType::kCanvas;
@@ -350,53 +546,3 @@ index e1b4c1ff33..69eee03ce3 100644
  #endif
      } else if (potential_image_node != nullptr &&
                 !HitTestResult::AbsoluteImageURL(potential_image_node)
-diff --git a/ui/accessibility/ax_tree.cc b/ui/accessibility/ax_tree.cc
-index 7a7fed39ba..784f4ab563 100644
---- a/ui/accessibility/ax_tree.cc
-+++ b/ui/accessibility/ax_tree.cc
-@@ -1599,12 +1599,6 @@ bool AXTree::Unserialize(const AXTreeUpdate& update) {
-   observers_.Notify(&AXTreeObserver::OnAtomicUpdateFinished, this,
-                     root_->id() != old_root_id, changes);
- 
--#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_BSD)
--  if (update_state.should_clear_extra_announcement_nodes) {
--    ClearExtraAnnouncementNodes();
--  }
--#endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
--
- #if AX_FAIL_FAST_BUILD()
-   CheckTreeConsistency(update);
- #endif
-@@ -2676,14 +2670,6 @@ bool AXTree::CreateNewChildVector(
-     AXTreeUpdateState* update_state) {
-   DCHECK(GetTreeUpdateInProgressState());
-   bool success = true;
--#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_BSD)
--  // If the root node has children added, clear the extra announcement nodes,
--  // which should always have their indices as the last two children of the root
--  // node. They will be recreated if needed, and given the correct indices.
--  if (node == root() && extra_announcement_nodes_) {
--    update_state->should_clear_extra_announcement_nodes = true;
--  }
--#endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
-   new_children->reserve(new_child_ids.size());
-   size_t i = 0;
-   for (AXNodeID child_id : new_child_ids) {
-diff --git a/ui/gfx/font_util.cc b/ui/gfx/font_util.cc
-index 13dcfa03fe..8100ac3a24 100644
---- a/ui/gfx/font_util.cc
-+++ b/ui/gfx/font_util.cc
-@@ -26,8 +26,11 @@ void InitializeFonts() {
-   // the long delay the user would have seen on first rendering.
- 
- #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_BSD)
--  // Early initialize FontConfig.
--  InitializeGlobalFontConfigAsync();
-+  // Ensures the config is created on this thread. It's generally safe to send
-+  // concurrent match requests to fontconfig, but it's unsafe to send match
-+  // requests concurrently to fontconfig initialization.
-+  FcConfig* config = GetGlobalFontConfig();
-+  DCHECK(config);
- #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
- 
- #if BUILDFLAG(IS_WIN)

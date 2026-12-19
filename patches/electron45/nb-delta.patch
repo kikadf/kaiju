@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.h b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.h
-index fafd956302..4c9bb0c07f 100644
+index 916e3ba85d..e2ff6dfcb6 100644
 --- a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.h
 +++ b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.h
-@@ -692,7 +692,7 @@ class ChromeFileSystemAccessPermissionContext
+@@ -697,7 +697,7 @@ class ChromeFileSystemAccessPermissionContext
              FILE_PATH_LITERAL("Library/Mobile Documents/com~apple~CloudDocs"),
              BlockType::kDontBlockChildren),
    #endif
@@ -12,10 +12,10 @@ index fafd956302..4c9bb0c07f 100644
          BlockPath::CreateAbsolute(FILE_PATH_LITERAL("/dev"),
                                    BlockType::kBlockAllChildren),
 diff --git a/content/browser/child_process_launcher_helper_linux.cc b/content/browser/child_process_launcher_helper_linux.cc
-index bf5185172d..d0a99a2d21 100644
+index 0db0945b5f..7c54a4916f 100644
 --- a/content/browser/child_process_launcher_helper_linux.cc
 +++ b/content/browser/child_process_launcher_helper_linux.cc
-@@ -78,6 +78,7 @@ bool ChildProcessLauncherHelper::BeforeLaunchOnLauncherThread(
+@@ -79,6 +79,7 @@ bool ChildProcessLauncherHelper::BeforeLaunchOnLauncherThread(
                                           remapped_fd.first);
      }
  
@@ -23,7 +23,7 @@ index bf5185172d..d0a99a2d21 100644
      // (For Electron), if we're launching without zygote, that means we're
      // launching an unsandboxed process (since all sandboxed processes are
      // forked from the zygote). Relax the allow_new_privs option to permit
-@@ -86,6 +87,7 @@ bool ChildProcessLauncherHelper::BeforeLaunchOnLauncherThread(
+@@ -87,6 +88,7 @@ bool ChildProcessLauncherHelper::BeforeLaunchOnLauncherThread(
          delegate_->GetZygote() == nullptr) {
        options->allow_new_privs = true;
      }
@@ -31,11 +31,24 @@ index bf5185172d..d0a99a2d21 100644
  
      options->current_directory = delegate_->GetCurrentDirectory();
      options->environment = delegate_->GetEnvironment();
+diff --git a/content/utility/on_device_model/on_device_model_sandbox_init.cc b/content/utility/on_device_model/on_device_model_sandbox_init.cc
+index bee150662a..1cbd5495bb 100644
+--- a/content/utility/on_device_model/on_device_model_sandbox_init.cc
++++ b/content/utility/on_device_model/on_device_model_sandbox_init.cc
+@@ -199,6 +199,8 @@ bool PreSandboxInit() {
+     // `instance` is destroyed, so later dlopen("libvulkan.so.1") calls (e.g.
+     // content::LoadLibrariesForGpu()) reuse it instead of loading another copy.
+     dlopen("libvulkan.so.1", RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE);
++#elif BUILDFLAG(IS_BSD)
++    dlopen("libvulkan.so", RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE);
+ #endif
+ #endif
+   }
 diff --git a/electron/BUILD.gn b/electron/BUILD.gn
-index 8dcb46aede..d1b805a141 100644
+index ea967bf3b3..dcade97246 100644
 --- a/electron/BUILD.gn
 +++ b/electron/BUILD.gn
-@@ -1076,6 +1076,29 @@ if (electron_generate_js2c_code_cache) {
+@@ -1188,6 +1188,29 @@ if (electron_generate_js2c_code_cache) {
      ]
    }
  
@@ -65,7 +78,7 @@ index 8dcb46aede..d1b805a141 100644
    foreach(_f, _js2c_cc_flavors) {
      action("run_electron_natives_codecache_" + _f.name) {
        deps = [
-@@ -1083,6 +1106,9 @@ if (electron_generate_js2c_code_cache) {
+@@ -1195,6 +1218,9 @@ if (electron_generate_js2c_code_cache) {
          "//tools/v8_context_snapshot",
          "//v8:run_mksnapshot_default",
        ]
@@ -75,7 +88,7 @@ index 8dcb46aede..d1b805a141 100644
        script = "//v8/tools/run.py"
        _gen_dir =
            get_label_info(":electron_natives_codecache($v8_snapshot_toolchain)",
-@@ -1109,11 +1135,38 @@ if (electron_generate_js2c_code_cache) {
+@@ -1221,11 +1247,38 @@ if (electron_generate_js2c_code_cache) {
    # Browser flavor, built against the embedded Node startup snapshot so its
    # code-cache read-only checksum matches the runtime browser isolate.
    if (node_use_node_snapshot) {
@@ -127,19 +140,6 @@ index 8d46929189..0812396f87 100644
      options.icon = url.fileURLToPath(new URL('icon.png', import.meta.url));
    }
  
-diff --git a/electron/lib/browser/api/app.ts b/electron/lib/browser/api/app.ts
-index 076fc4bfb3..d55fb6f945 100644
---- a/electron/lib/browser/api/app.ts
-+++ b/electron/lib/browser/api/app.ts
-@@ -71,7 +71,7 @@ if (process.platform === 'darwin') {
-   app.dock!.getMenu = () => dockMenu;
- }
- 
--if (process.platform === 'linux' || process.platform === 'freebsd') {
-+if (process.platform === 'linux' || process.platform === 'freebsd' || process.platform === 'netbsd') {
-   const patternVmRSS = /^VmRSS:\s*(\d+) kB$/m;
-   const patternVmHWM = /^VmHWM:\s*(\d+) kB$/m;
- 
 diff --git a/electron/lib/browser/api/dialog.ts b/electron/lib/browser/api/dialog.ts
 index 3ca60f2828..84a001ce9f 100644
 --- a/electron/lib/browser/api/dialog.ts
@@ -153,19 +153,6 @@ index 3ca60f2828..84a001ce9f 100644
      return text.replaceAll('_', '__').replaceAll(/&(.?)/g, (match, after) => {
        if (after === '&') return after;
        return `_${after}`;
-diff --git a/electron/lib/browser/api/menu-item-roles.ts b/electron/lib/browser/api/menu-item-roles.ts
-index 398a4c59e0..d422c923dd 100644
---- a/electron/lib/browser/api/menu-item-roles.ts
-+++ b/electron/lib/browser/api/menu-item-roles.ts
-@@ -3,7 +3,7 @@ import type { WebContents, MenuItemConstructorOptions } from 'electron/main';
- 
- const isMac = process.platform === 'darwin';
- const isWindows = process.platform === 'win32';
--const isLinux = (process.platform === 'linux' || process.platform === 'freebsd');
-+const isLinux = (process.platform === 'linux' || process.platform === 'freebsd' || process.platform === 'netbsd');
- 
- type RoleId =
-   | 'about'
 diff --git a/electron/lib/browser/api/power-monitor.ts b/electron/lib/browser/api/power-monitor.ts
 index 52ebefd0d1..8e8912a2bf 100644
 --- a/electron/lib/browser/api/power-monitor.ts
@@ -179,31 +166,6 @@ index 52ebefd0d1..8e8912a2bf 100644
          // On Linux, we inhibit shutdown in order to give the app a chance to
          // decide whether or not it wants to prevent the shutdown. We don't
          // inhibit the shutdown event unless there's a listener for it. This
-diff --git a/electron/lib/browser/init.ts b/electron/lib/browser/init.ts
-index f968e832f2..fcfa3de057 100644
---- a/electron/lib/browser/init.ts
-+++ b/electron/lib/browser/init.ts
-@@ -132,7 +132,7 @@ if (packageJson.productName != null) {
-   app.name = `${packageJson.name}`.trim();
- }
- 
--if (process.platform === 'linux' || process.platform === 'freebsd') {
-+if (process.platform === 'linux' || process.platform === 'freebsd' || process.platform === 'netbsd') {
-   const { defaultDesktopName } =
-     require('@electron/internal/browser/desktop-name') as typeof import('@electron/internal/browser/desktop-name');
-   app.setDesktopName(packageJson.desktopName || defaultDesktopName(app.name));
-diff --git a/electron/lib/renderer/security-warnings.ts b/electron/lib/renderer/security-warnings.ts
-index 42b69d1e6c..6717efdbfc 100644
---- a/electron/lib/renderer/security-warnings.ts
-+++ b/electron/lib/renderer/security-warnings.ts
-@@ -25,6 +25,7 @@ const shouldLogSecurityWarnings = function (): boolean {
-       shouldLog = execPath.endsWith('MacOS/Electron') || execPath.includes('Electron.app/Contents/Frameworks/');
-       break;
-     case 'freebsd':
-+    case 'netbsd':
-     case 'linux':
-       shouldLog = execPath.endsWith('/electron');
-       break;
 diff --git a/electron/node_modules/@sentry/cli/scripts/install.js b/electron/node_modules/@sentry/cli/scripts/install.js
 index 0728957daf..8a49011a25 100644
 --- a/electron/node_modules/@sentry/cli/scripts/install.js
@@ -241,7 +203,7 @@ index 673122d24c..b82036830e 100644
    'linux2': 'linux',
    'win32': 'win32',
 diff --git a/electron/script/lib/utils.js b/electron/script/lib/utils.js
-index 8181af325b..535f388caa 100644
+index 33acbe617e..4786797c30 100644
 --- a/electron/script/lib/utils.js
 +++ b/electron/script/lib/utils.js
 @@ -20,7 +20,7 @@ function getElectronExec() {
@@ -254,10 +216,10 @@ index 8181af325b..535f388caa 100644
      default:
        throw new Error('Unknown platform');
 diff --git a/electron/script/pgo/collect-profile.js b/electron/script/pgo/collect-profile.js
-index 968f8a9f2f..fa217ed2db 100644
+index ac9a69ee87..db05d3be2f 100644
 --- a/electron/script/pgo/collect-profile.js
 +++ b/electron/script/pgo/collect-profile.js
-@@ -75,7 +75,7 @@ function log(...args) {
+@@ -74,7 +74,7 @@ function log(...args) {
  // network workload coverage degrades but collection still succeeds.
  function installTrustedCA(caCertPath) {
    try {
@@ -333,10 +295,10 @@ index 53666992bc..67b13ad3a8 100644
    fprintf(stderr, "Not Implemented signalfd & prctl in atom/browser/relauncher_linux.cc");
  #else
 diff --git a/electron/shell/common/v8_util.cc b/electron/shell/common/v8_util.cc
-index 57bf10476c..5854ad746b 100644
+index 847ba70833..16e384e866 100644
 --- a/electron/shell/common/v8_util.cc
 +++ b/electron/shell/common/v8_util.cc
-@@ -30,6 +30,12 @@
+@@ -31,6 +31,12 @@
  #include "components/crash/core/app/crashpad.h"  // nogncheck
  #include "content/public/common/content_switches.h"
  #include "v8/include/v8-wasm-trap-handler-posix.h"
@@ -349,7 +311,7 @@ index 57bf10476c..5854ad746b 100644
  #endif
  
  namespace electron {
-@@ -340,6 +346,7 @@ void SetUpWebAssemblyTrapHandler() {
+@@ -345,6 +351,7 @@ void SetUpWebAssemblyTrapHandler() {
    // WebAssembly traps.
    v8::V8::EnableWebAssemblyTrapHandler(true);
  #elif defined(ENABLE_WEB_ASSEMBLY_TRAP_HANDLER_LINUX)
@@ -357,7 +319,7 @@ index 57bf10476c..5854ad746b 100644
    const bool crash_reporter_enabled =
        crash_reporter::GetHandlerSocket(nullptr, nullptr);
  
-@@ -350,7 +357,7 @@ void SetUpWebAssemblyTrapHandler() {
+@@ -355,7 +362,7 @@ void SetUpWebAssemblyTrapHandler() {
      v8::V8::EnableWebAssemblyTrapHandler(false);
      return;
    }
@@ -601,7 +563,7 @@ index bc71e9363d..b71bb362e6 100644
  // #target turns orange while hovered. Element.matches(':hover') is not usable
  // here: it stays false while the (never focused) window is inactive even
 diff --git a/electron/spec/api-browser-window.spec.ts b/electron/spec/api-browser-window.spec.ts
-index 41ef43d759..5a1c4edf87 100755
+index 6ca2ce216e..f59cbd469a 100755
 --- a/electron/spec/api-browser-window.spec.ts
 +++ b/electron/spec/api-browser-window.spec.ts
 @@ -119,7 +119,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
@@ -658,7 +620,7 @@ index 41ef43d759..5a1c4edf87 100755
          const w1 = new BrowserWindow({ show: false });
          const w2 = new BrowserWindow({ show: false });
          const w3 = new BrowserWindow({ show: false });
-@@ -2237,7 +2237,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -2257,7 +2257,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
          });
        });
  
@@ -667,7 +629,7 @@ index 41ef43d759..5a1c4edf87 100755
          it('checks normal bounds when maximized', async () => {
            const bounds = w.getBounds();
            const maximize = once(w, 'maximize');
-@@ -2456,7 +2456,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -2476,7 +2476,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
          });
        });
  
@@ -676,7 +638,7 @@ index 41ef43d759..5a1c4edf87 100755
          it('checks normal bounds when minimized', async () => {
            const bounds = w.getBounds();
            const minimize = once(w, 'minimize');
-@@ -3818,7 +3818,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -3838,7 +3838,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
        expect(overlayRectPreMax.height).toBe(size);
  
        // 'maximize' event is not emitted on Linux in CI.
@@ -685,7 +647,7 @@ index 41ef43d759..5a1c4edf87 100755
          const maximize = once(w, 'maximize');
          w.show();
          w.maximize();
-@@ -3993,7 +3993,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -4013,7 +4013,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
          expect(preMaxHeight).toBe(size);
  
          // 'maximize' event is not emitted on Linux in CI.
@@ -694,16 +656,16 @@ index 41ef43d759..5a1c4edf87 100755
            const maximize = once(w, 'maximize');
            w.show();
            w.maximize();
-@@ -5501,7 +5501,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
-         expect(test.nodeTimers).toBe(true);
-         expect(test.nodeUrl).toBe(true);
+@@ -5469,7 +5469,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+         expect(test.typeofClearImmediate).toBe('undefined');
+         expect(test.typeofGlobal).toBe('object');
  
 -        if ((process.platform === 'linux' || process.platform === 'freebsd') && test.osSandbox) {
 +        if ((process.platform === 'linux' || process.platform === 'freebsd' || process.platform === 'netbsd') && test.osSandbox) {
            expect(test.creationTime, 'creation time').toBeNull();
            expect(test.systemMemoryInfo, 'system memory info').toBeNull();
          } else {
-@@ -6019,7 +6019,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -5993,7 +5993,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
      });
    });
  
@@ -712,7 +674,7 @@ index 41ef43d759..5a1c4edf87 100755
      afterEach(closeAllWindows);
      it('emits an event when window is maximized', async () => {
        const w = new BrowserWindow({ show: false });
-@@ -6295,7 +6295,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -6269,7 +6269,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
      // TODO(zcbenz):
      // This test does not run on Linux CI. See:
      // https://github.com/electron/electron/issues/28699
@@ -721,7 +683,7 @@ index 41ef43d759..5a1c4edf87 100755
        'should bring a minimized maximized window back to maximized state',
        async () => {
          const w = new BrowserWindow({});
-@@ -6313,7 +6313,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -6287,7 +6287,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
        }
      );
  
@@ -730,7 +692,7 @@ index 41ef43d759..5a1c4edf87 100755
        const w = new BrowserWindow({ show: false });
        w.show();
  
-@@ -6336,7 +6336,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -6310,7 +6310,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
    });
  
    // TODO(dsanders11): Enable once maximize event works on Linux again on CI
@@ -739,7 +701,7 @@ index 41ef43d759..5a1c4edf87 100755
      afterEach(closeAllWindows);
      it('should show the window if it is not currently shown', async () => {
        const w = new BrowserWindow({ show: false });
-@@ -6373,7 +6373,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -6347,7 +6347,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
  
      // TODO(dsanders11): Enable once minimize event works on Linux again.
      //                   See https://github.com/electron/electron/issues/28699
@@ -748,7 +710,7 @@ index 41ef43d759..5a1c4edf87 100755
        const w = new BrowserWindow();
        const minimize = once(w, 'minimize');
        w.minimize();
-@@ -6893,7 +6893,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -6867,7 +6867,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
        });
  
        // On Linux there is no "resizable" property of a window.
@@ -757,7 +719,7 @@ index 41ef43d759..5a1c4edf87 100755
          const w = new BrowserWindow({ show: false });
          expect(w.resizable, 'resizable').toBe(true);
  
-@@ -7134,7 +7134,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -7108,7 +7108,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
      });
    });
  
@@ -766,7 +728,7 @@ index 41ef43d759..5a1c4edf87 100755
      // Not implemented on Linux.
      afterEach(closeAllWindows);
  
-@@ -8571,7 +8571,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -8545,7 +8545,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
    describe('"transparent" option', { tags: ['serial'] }, () => {
      afterEach(closeAllWindows);
  
@@ -776,7 +738,7 @@ index 41ef43d759..5a1c4edf87 100755
        async () => {
          const w = new BrowserWindow({
 diff --git a/electron/spec/api-clipboard.spec.ts b/electron/spec/api-clipboard.spec.ts
-index d5d5672d99..c673d935a8 100644
+index b8bace30c6..6667be3c09 100644
 --- a/electron/spec/api-clipboard.spec.ts
 +++ b/electron/spec/api-clipboard.spec.ts
 @@ -149,7 +149,7 @@ describe('clipboard module', { tags: ['serial'] }, () => {
@@ -825,11 +787,11 @@ index d5d5672d99..c673d935a8 100644
    });
  });
 diff --git a/electron/spec/api-content-tracing.spec.ts b/electron/spec/api-content-tracing.spec.ts
-index d9db1f9622..9d15e1808b 100644
+index f083981591..955dde603a 100644
 --- a/electron/spec/api-content-tracing.spec.ts
 +++ b/electron/spec/api-content-tracing.spec.ts
-@@ -23,7 +23,7 @@ const isCI = !!process.env.CI;
- const fixturesPath = path.resolve(import.meta.dirname, 'fixtures');
+@@ -156,7 +156,7 @@ const getTraceMetadata = (filePath: string) =>
+   );
  
  // FIXME: The tests are skipped on linux arm64
 -ifdescribe(process.arch !== 'arm64' || (process.platform !== 'linux' && process.platform !== 'freebsd'))('contentTracing', () => {
@@ -837,7 +799,7 @@ index d9db1f9622..9d15e1808b 100644
    let pendingRecording: Promise<string> | undefined;
    const record = (
      options: TraceConfig | TraceCategoriesAndOptions,
-@@ -125,7 +125,7 @@ ifdescribe(process.arch !== 'arm64' || (process.platform !== 'linux' && process.
+@@ -306,7 +306,7 @@ ifdescribe(process.arch !== 'arm64' || (process.platform !== 'linux' && process.
      });
    });
  
@@ -847,10 +809,10 @@ index d9db1f9622..9d15e1808b 100644
      it.skip('does not crash on empty string', async () => {
        const options = {
 diff --git a/electron/spec/api-crash-reporter.spec.ts b/electron/spec/api-crash-reporter.spec.ts
-index 420cb8e2a5..507a9a2ed5 100644
+index 8f945a64d6..d434cd9029 100644
 --- a/electron/spec/api-crash-reporter.spec.ts
 +++ b/electron/spec/api-crash-reporter.spec.ts
-@@ -182,7 +182,7 @@ ifdescribe(!process.mas && !process.env.DISABLE_CRASH_REPORTER_TESTS)('crashRepo
+@@ -202,7 +202,7 @@ ifdescribe(!process.mas && !process.env.DISABLE_CRASH_REPORTER_TESTS)('crashRepo
  
      // Ensures that passing in crashpadHandlerPID flag for Linx child processes
      // does not affect child process args.
@@ -859,7 +821,7 @@ index 420cb8e2a5..507a9a2ed5 100644
        const { port, waitForCrash } = await startServer();
        let exitCode: number | null = null;
        const appPath = path.join(import.meta.dirname, 'fixtures', 'apps', 'crash');
-@@ -658,7 +658,7 @@ ifdescribe(!process.mas && !process.env.DISABLE_CRASH_REPORTER_TESTS)('crashRepo
+@@ -678,7 +678,7 @@ ifdescribe(!process.mas && !process.env.DISABLE_CRASH_REPORTER_TESTS)('crashRepo
      }
  
      const processList =
@@ -868,7 +830,7 @@ index 420cb8e2a5..507a9a2ed5 100644
          ? ['main', 'renderer', 'sandboxed-renderer']
          : ['main', 'renderer', 'sandboxed-renderer', 'node'];
      for (const crashingProcess of processList) {
-@@ -675,7 +675,7 @@ ifdescribe(!process.mas && !process.env.DISABLE_CRASH_REPORTER_TESTS)('crashRepo
+@@ -695,7 +695,7 @@ ifdescribe(!process.mas && !process.env.DISABLE_CRASH_REPORTER_TESTS)('crashRepo
              return app.getPath('crashDumps');
            });
            let reportsDir = crashesDir;
@@ -877,7 +839,7 @@ index 420cb8e2a5..507a9a2ed5 100644
              reportsDir = path.join(crashesDir, 'completed');
            } else if (process.platform === 'win32') {
              reportsDir = path.join(crashesDir, 'reports');
-@@ -703,7 +703,7 @@ ifdescribe(!process.mas && !process.env.DISABLE_CRASH_REPORTER_TESTS)('crashRepo
+@@ -723,7 +723,7 @@ ifdescribe(!process.mas && !process.env.DISABLE_CRASH_REPORTER_TESTS)('crashRepo
            expect(remoteCrashesDir).toBe(crashesDir);
  
            let reportsDir = crashesDir;
@@ -1002,10 +964,10 @@ index 4df0cdd0c2..8bbd8024c4 100644
        () =>
          new Promise<void>((resolve, reject) => {
 diff --git a/electron/spec/api-native-image.spec.ts b/electron/spec/api-native-image.spec.ts
-index e8c88ed7d8..6b730e52c6 100644
+index 02f95045ff..af9371d1b4 100644
 --- a/electron/spec/api-native-image.spec.ts
 +++ b/electron/spec/api-native-image.spec.ts
-@@ -569,7 +569,7 @@ describe('nativeImage module', () => {
+@@ -585,7 +585,7 @@ describe('nativeImage module', () => {
      });
    });
  
@@ -1046,7 +1008,7 @@ index 1b44327dcd..9ffb340dc5 100644
      async () => {
        const appProcess = ChildProcess.spawn(process.execPath, [appPath], {
 diff --git a/electron/spec/api-net.spec.ts b/electron/spec/api-net.spec.ts
-index 93844897bb..f4dd84fa49 100644
+index d651b4e28f..6092fafa8b 100644
 --- a/electron/spec/api-net.spec.ts
 +++ b/electron/spec/api-net.spec.ts
 @@ -2193,7 +2193,7 @@ describe('net module', () => {
@@ -1116,10 +1078,10 @@ index 051ebc2f6a..ceb9e48e6f 100644
        const fixture = path.join(import.meta.dirname, 'fixtures', 'api', 'environ-write-race.js');
        const child = cp.spawn(process.execPath, [fixture], { stdio: ['ignore', 'pipe', 'inherit'] });
 diff --git a/electron/spec/api-safe-storage.spec.ts b/electron/spec/api-safe-storage.spec.ts
-index ee4d7f09b8..c5752fd731 100644
+index 8de561d181..370d08c216 100644
 --- a/electron/spec/api-safe-storage.spec.ts
 +++ b/electron/spec/api-safe-storage.spec.ts
-@@ -11,7 +11,7 @@ import { ifdescribe } from './lib/spec-helpers.ts';
+@@ -12,7 +12,7 @@ import { expectWarningMessages } from './lib/warning-helpers.ts';
  
  describe('safeStorage module', () => {
    beforeAll(() => {
@@ -1128,7 +1090,7 @@ index ee4d7f09b8..c5752fd731 100644
        safeStorage.setUsePlainTextEncryption(true);
      }
    });
-@@ -29,7 +29,7 @@ describe('safeStorage module', () => {
+@@ -42,7 +42,7 @@ describe('safeStorage module', () => {
      });
    });
  
@@ -1169,10 +1131,10 @@ index e74eec5f2f..fc3455fc6f 100644
          expect(bounds).toHaveProperty('height', expect.any(Number));
        } else {
 diff --git a/electron/spec/api-session.spec.ts b/electron/spec/api-session.spec.ts
-index a02e05a28a..59034421d3 100644
+index 98747a31ee..4b5846e97f 100644
 --- a/electron/spec/api-session.spec.ts
 +++ b/electron/spec/api-session.spec.ts
-@@ -1897,7 +1897,7 @@ describe('session module', () => {
+@@ -1896,7 +1896,7 @@ describe('session module', { retry: 0 }, () => {
      // hosts on the fake session bus. The mock answers with the path queued
      // through QueueResponse, or cancels when nothing is queued.
      ifdescribe(
@@ -1220,7 +1182,7 @@ index f80122160f..8d0093a27c 100644
    let crossSiteUrl: string;
    let serverUrl: string;
 diff --git a/electron/spec/api-system-preferences.spec.ts b/electron/spec/api-system-preferences.spec.ts
-index 715858ca39..bd397b2a87 100644
+index 0f6e55c6b6..8f2ab1817a 100644
 --- a/electron/spec/api-system-preferences.spec.ts
 +++ b/electron/spec/api-system-preferences.spec.ts
 @@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
@@ -1264,10 +1226,10 @@ index ab9841ce30..afc8909bea 100644
        expect(bounds).toBeTypeOf('object');
        expect(Object.keys(bounds).sort()).toEqual(['height', 'width', 'x', 'y']);
 diff --git a/electron/spec/api-utility-process.spec.ts b/electron/spec/api-utility-process.spec.ts
-index 0753d052e0..5fd8eb2102 100644
+index d087082581..39403077c2 100644
 --- a/electron/spec/api-utility-process.spec.ts
 +++ b/electron/spec/api-utility-process.spec.ts
-@@ -683,7 +683,7 @@ describe('utilityProcess module', { retry: 0 }, () => {
+@@ -703,7 +703,7 @@ describe('utilityProcess module', { retry: 0 }, () => {
        expect(output).toContain(result);
      });
  
@@ -1276,7 +1238,7 @@ index 0753d052e0..5fd8eb2102 100644
        const message = 'Message from utility process';
        const child = utilityProcess.fork(path.join(fixturesPath, 'expose-main-process-module.js'));
        await once(child, 'spawn');
-@@ -720,7 +720,7 @@ describe('utilityProcess module', { retry: 0 }, () => {
+@@ -740,7 +740,7 @@ describe('utilityProcess module', { retry: 0 }, () => {
        await closeWindow(w);
      });
  
@@ -1286,10 +1248,10 @@ index 0753d052e0..5fd8eb2102 100644
        await once(child, 'spawn');
        const [data] = await once(child, 'message');
 diff --git a/electron/spec/api-web-contents.spec.ts b/electron/spec/api-web-contents.spec.ts
-index 9577fd9e80..d255d9e904 100644
+index 02d2290dfe..5d63cda28f 100644
 --- a/electron/spec/api-web-contents.spec.ts
 +++ b/electron/spec/api-web-contents.spec.ts
-@@ -1649,7 +1649,7 @@ describe('webContents module', { retry: 0 }, () => {
+@@ -1678,7 +1678,7 @@ describe('webContents module', { retry: 0 }, () => {
      // back to OpenFolder() which does a blocking DirectoryExists() on the UI
      // thread (pre-existing behavior). Workspace-gating is covered by the test
      // above.
@@ -1298,7 +1260,7 @@ index 9577fd9e80..d255d9e904 100644
        'reveals paths under a registered workspace folder without executing them',
        // Opens a real Finder/Explorer window, which takes focus and stays open.
        { tags: ['serial'] },
-@@ -1675,7 +1675,7 @@ describe('webContents module', { retry: 0 }, () => {
+@@ -1704,7 +1704,7 @@ describe('webContents module', { retry: 0 }, () => {
    // xdg-desktop-portal FileChooser that script/dbus_mock.py hosts on the fake
    // session bus.
    ifdescribe(
@@ -1307,7 +1269,7 @@ index 9577fd9e80..d255d9e904 100644
        process.arch !== 'ia32' &&
        !process.arch.startsWith('arm') &&
        !!process.env.DBUS_SESSION_BUS_ADDRESS
-@@ -5830,7 +5830,7 @@ describe('webContents module', { retry: 0 }, () => {
+@@ -5925,7 +5925,7 @@ describe('webContents module', { retry: 0 }, () => {
      });
  
      // TODO(codebytere): OOPIF printing is disabled on Linux at the moment due to crashes.
@@ -1317,7 +1279,7 @@ index 9577fd9e80..d255d9e904 100644
          res.writeHead(200);
          res.end(`
 diff --git a/electron/spec/asar.spec.ts b/electron/spec/asar.spec.ts
-index 3031904a79..aef78f603f 100644
+index 29b6f23fbb..aea8037ef5 100644
 --- a/electron/spec/asar.spec.ts
 +++ b/electron/spec/asar.spec.ts
 @@ -749,7 +749,7 @@ describe('asar package', () => {
@@ -1330,7 +1292,7 @@ index 3031904a79..aef78f603f 100644
          async () => {
            const app = j(tmp, unicodeDir, 'main-app.asar');
 diff --git a/electron/spec/chromium.spec.ts b/electron/spec/chromium.spec.ts
-index c9aa30348e..de3839e7e7 100644
+index d6427e5f75..e79c1e4bea 100644
 --- a/electron/spec/chromium.spec.ts
 +++ b/electron/spec/chromium.spec.ts
 @@ -614,15 +614,15 @@ describe('command line switches', () => {
@@ -1353,7 +1315,7 @@ index c9aa30348e..de3839e7e7 100644
        testLocale('', lcAll, true)
      );
    });
-@@ -2175,7 +2175,7 @@ describe('chromium features', () => {
+@@ -2257,7 +2257,7 @@ describe('chromium features', () => {
    // fake session bus. A pick succeeds with the URIs queued through
    // QueueResponse; with nothing queued the mock cancels it.
    ifdescribe(
@@ -1362,7 +1324,7 @@ index c9aa30348e..de3839e7e7 100644
        process.arch !== 'ia32' &&
        !process.arch.startsWith('arm') &&
        !!process.env.DBUS_SESSION_BUS_ADDRESS
-@@ -2271,7 +2271,7 @@ describe('chromium features', () => {
+@@ -2353,7 +2353,7 @@ describe('chromium features', () => {
    // fake session bus. A pick succeeds with the URIs queued through
    // QueueResponse; with nothing queued the mock cancels it.
    ifdescribe(
@@ -1371,7 +1333,7 @@ index c9aa30348e..de3839e7e7 100644
        process.arch !== 'ia32' &&
        !process.arch.startsWith('arm') &&
        !!process.env.DBUS_SESSION_BUS_ADDRESS
-@@ -4795,12 +4795,12 @@ describe('font fallback', () => {
+@@ -5064,12 +5064,12 @@ describe('font fallback', () => {
        expect(fonts[0].familyName).toBe('Arial');
      } else if (process.platform === 'darwin') {
        expect(fonts[0].familyName).toBe('Helvetica');
@@ -1386,7 +1348,7 @@ index c9aa30348e..de3839e7e7 100644
      const html = `
      <html lang="ja-JP">
        <head>
-@@ -5649,7 +5649,7 @@ describe('paste execCommand', { tags: ['serial'] }, () => {
+@@ -5918,7 +5918,7 @@ describe('paste execCommand', { tags: ['serial'] }, () => {
    });
  });
  
@@ -1409,12 +1371,12 @@ index f03b5e0911..66cd293acc 100644
      default: {
        return true;
 diff --git a/electron/spec/desktop-name.spec.ts b/electron/spec/desktop-name.spec.ts
-index 9cf513c912..d2b4adbce8 100644
+index a94b5eb0a2..08f220bd0e 100644
 --- a/electron/spec/desktop-name.spec.ts
 +++ b/electron/spec/desktop-name.spec.ts
-@@ -10,7 +10,7 @@ const { defaultDesktopName }: typeof import('../lib/browser/desktop-name.ts') =
-   '../lib/browser/desktop-name.ts'
- );
+@@ -6,7 +6,7 @@ import { ifdescribe } from './lib/spec-helpers.ts';
+ 
+ const { defaultDesktopName } = process._linkedBinding('electron_browser_app');
  
 -ifdescribe(process.platform === 'linux' || process.platform === 'freebsd')('defaultDesktopName', () => {
 +ifdescribe(process.platform === 'linux' || process.platform === 'freebsd' || process.platform === 'netbsd')('defaultDesktopName', () => {
@@ -1461,7 +1423,7 @@ index b01c8aebca..2ec5b0a573 100644
      case 'darwin':
        return path.resolve(__dirname, 'build/Release/foo.dylib');
 diff --git a/electron/spec/lib/spec-helpers.ts b/electron/spec/lib/spec-helpers.ts
-index 0bcc207051..7518a567c7 100644
+index 85f6e38268..4576c2d747 100644
 --- a/electron/spec/lib/spec-helpers.ts
 +++ b/electron/spec/lib/spec-helpers.ts
 @@ -19,7 +19,7 @@ export const ifit = (condition: boolean) => (condition ? it : it.skip);
@@ -1474,7 +1436,7 @@ index 0bcc207051..7518a567c7 100644
      !!process.env.WAYLAND_DISPLAY ||
      process.argv.includes('--ozone-platform=wayland'));
 diff --git a/electron/spec/node.spec.ts b/electron/spec/node.spec.ts
-index 94a8680eb0..0bae7ffbf5 100644
+index 562ae29b1c..4b35a510aa 100644
 --- a/electron/spec/node.spec.ts
 +++ b/electron/spec/node.spec.ts
 @@ -240,7 +240,7 @@ describe('node feature', () => {
@@ -1513,10 +1475,10 @@ index 68af39fe42..7dbaf56f1b 100644
  
    beforeAll(() => {
 diff --git a/electron/spec/webview.spec.ts b/electron/spec/webview.spec.ts
-index d2e6f8175e..9a6066b971 100644
+index f8880356f8..1bb82ef872 100644
 --- a/electron/spec/webview.spec.ts
 +++ b/electron/spec/webview.spec.ts
-@@ -626,7 +626,7 @@ describe('<webview> tag', () => {
+@@ -641,7 +641,7 @@ describe('<webview> tag', () => {
      });
  
      // FIXME(zcbenz): Fullscreen events do not work on Linux.
@@ -1525,40 +1487,6 @@ index d2e6f8175e..9a6066b971 100644
        const [w, webview] = await loadWebViewWindow();
        const enterFullScreen = once(w, 'enter-full-screen');
        await webview.executeJavaScript('document.getElementById("div").requestFullscreen()', true);
-diff --git a/rollup/rust/bindings_napi/Cargo.toml b/rollup/rust/bindings_napi/Cargo.toml
-index f9acaffb5a..cde5a46726 100644
---- a/rollup/rust/bindings_napi/Cargo.toml
-+++ b/rollup/rust/bindings_napi/Cargo.toml
-@@ -15,7 +15,7 @@ napi-derive = "3.5.5"
- parse_ast = { path = "../parse_ast" }
- xxhash = { path = "../xxhash" }
- 
--[target.'cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd")))'.dependencies]
-+[target.'cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd")))'.dependencies]
- mimalloc-safe = { version = "0.1.58" }
- 
- # Readable version of the target specifier
-@@ -33,7 +33,7 @@ mimalloc-safe = { version = "0.1.58" }
- # 		)
- # 	)
- # )
--[target.'cfg(any(all(target_os = "linux", not(target_arch = "loongarch64"), not(all(target_arch = "riscv64", target_env = "musl")), not(target_env = "ohos")), all(target_os = "openbsd", not(target_arch = "aarch64")), all(target_os = "freebsd", not(target_arch = "aarch64"))))'.dependencies]
-+[target.'cfg(any(all(target_os = "linux", not(target_arch = "loongarch64"), not(all(target_arch = "riscv64", target_env = "musl")), not(target_env = "ohos")), all(target_os = "openbsd", not(target_arch = "aarch64")), all(target_os = "freebsd", not(target_arch = "aarch64")), all(target_os = "netbsd", not(target_arch = "aarch64"))))'.dependencies]
- mimalloc-safe = { version = "0.1.58", features = ["local_dynamic_tls"] }
- 
- # Disable architecture specific optimizations on aarch64 platforms
-diff --git a/rollup/rust/bindings_napi/src/lib.rs b/rollup/rust/bindings_napi/src/lib.rs
-index 1895d1fbd0..7c00c1f638 100644
---- a/rollup/rust/bindings_napi/src/lib.rs
-+++ b/rollup/rust/bindings_napi/src/lib.rs
-@@ -9,6 +9,7 @@ use std::mem;
-   not(all(target_os = "linux", target_env = "ohos")),
-   not(all(target_os = "freebsd", target_arch = "aarch64")),
-   not(all(target_os = "openbsd", target_arch = "aarch64")),
-+  not(all(target_os = "netbsd", target_arch = "aarch64")),
-   not(debug_assertions)
- ))]
- #[global_allocator]
 diff --git a/third_party/electron_node/deps/cares/config/netbsd/ares_config.h b/third_party/electron_node/deps/cares/config/netbsd/ares_config.h
 index 4efcd2d1a5..06666e0c05 100644
 --- a/third_party/electron_node/deps/cares/config/netbsd/ares_config.h
@@ -1674,7 +1602,7 @@ index d464d4b585..96c7ede6d5 100755
  def bool_to_number(v):
    return 1 if v else 0
 diff --git a/third_party/electron_node/unofficial.gni b/third_party/electron_node/unofficial.gni
-index bcfcefa94a..a39afd76f8 100644
+index ae8033f70f..78c796ec6c 100644
 --- a/third_party/electron_node/unofficial.gni
 +++ b/third_party/electron_node/unofficial.gni
 @@ -385,6 +385,30 @@ template("node_gn_build") {
@@ -1742,7 +1670,7 @@ index 119642ce4d..ef5f2a6cec 100644
    }
  
 diff --git a/ui/shell_dialogs/select_file_dialog.h b/ui/shell_dialogs/select_file_dialog.h
-index 4ac0658720..e7a4003ea0 100644
+index 1d5b7450f0..2583daeff0 100644
 --- a/ui/shell_dialogs/select_file_dialog.h
 +++ b/ui/shell_dialogs/select_file_dialog.h
 @@ -224,7 +224,7 @@ class SHELL_DIALOGS_EXPORT SelectFileDialog

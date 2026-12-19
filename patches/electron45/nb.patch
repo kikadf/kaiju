@@ -1,11 +1,37 @@
 diff --git a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
-index 2382396af5..9e42dbdbdc 100644
+index f386598875..aec75a5681 100644
 --- a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
 +++ b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
-@@ -360,215 +360,49 @@ bool MaybeIsLocalUNCPath(const base::FilePath& path) {
+@@ -407,319 +407,10 @@ bool IsAllowedWslHomePath(const base::FilePath& path) {
  }
  #endif
  
+-#if BUILDFLAG(IS_MAC)
+-// Returns a file path with the "/System/Volumes/Data" firmlink prefix stripped,
+-// mapping paths on the macOS Data volume back to the root "/" namespace.
+-//
+-// On macOS 10.15+, storage is split into a read-only System volume mounted at
+-// "/" and a read-write Data volume mounted at "/System/Volumes/Data". APFS
+-// firmlinks map system directories (e.g., "/Users", "/Applications",
+-// "/Library") between the two volumes without modifying standard POSIX
+-// `realpath` representations. Stripping this prefix allows blocklist rules
+-// defined against root-relative paths to match targets accessed through the
+-// Data volume firmlink path.
+-base::FilePath MaybeStripMacDataVolumePrefix(const base::FilePath& path) {
+-  static constexpr base::FilePath::CharType kDataVolumePrefix[] =
+-      FILE_PATH_LITERAL("/System/Volumes/Data");
+-  base::FilePath data_volume_prefix(kDataVolumePrefix);
+-  if (path == data_volume_prefix) {
+-    return base::FilePath(FILE_PATH_LITERAL("/"));
+-  }
+-  base::FilePath stripped_path(FILE_PATH_LITERAL("/"));
+-  if (data_volume_prefix.AppendRelativePath(path, &stripped_path)) {
+-    return stripped_path;
+-  }
+-  return path;
+-}
+-#endif
+-
 -// A wrapper around `base::NormalizeFilePath` that returns its result instead of
 -// using an out parameter.
 -base::FilePath NormalizeFilePath(const base::FilePath& path) {
@@ -28,6 +54,20 @@ index 2382396af5..9e42dbdbdc 100644
 -    return absolute_path;
 -  }
 -  CHECK_EQ(path.empty(), normalized_path.empty());
+-  return normalized_path;
+-}
+-
+-// Normalizes `path` for sensitive directory blocklist checking. Resolves
+-// symbolic links and canonicalizes the path when `should_normalize_file_path`
+-// is true. On macOS, additionally strips the "/System/Volumes/Data" firmlink
+-// prefix so paths on the Data volume map onto the root "/" blocklist namespace.
+-base::FilePath NormalizeFilePathForBlocklist(const base::FilePath& path,
+-                                             bool should_normalize_file_path) {
+-  base::FilePath normalized_path =
+-      should_normalize_file_path ? NormalizeFilePath(path) : path;
+-#if BUILDFLAG(IS_MAC)
+-  normalized_path = MaybeStripMacDataVolumePrefix(normalized_path);
+-#endif
 -  return normalized_path;
 -}
 -
@@ -65,6 +105,48 @@ index 2382396af5..9e42dbdbdc 100644
 -      // And limit access to ~/.gnupg as well.
 -      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".gnupg"),
 -                                BlockType::kBlockAllChildren),
+-      // ~/.config holds configuration for many cross-platform tools, so block
+-      // it on all platforms, see crbug.com/569012015.
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".config"),
+-                                BlockType::kBlockAllChildren),
+-      // ~/.cache holds caches and virtual environments for cross-platform
+-      // tools, so block it on all platforms, see crbug.com/577400245.
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".cache"),
+-                                BlockType::kBlockAllChildren),
+-      // Shell startup files in the home directory, including the ones read by
+-      // Git Bash on Windows, see crbug.com/558362029.
+-      BlockPath::CreateRelative(base::DIR_HOME,
+-                                FILE_PATH_LITERAL(".bash_profile"),
+-                                BlockType::kBlockAllChildren),
+-      BlockPath::CreateRelative(base::DIR_HOME,
+-                                FILE_PATH_LITERAL(".bash_login"),
+-                                BlockType::kBlockAllChildren),
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".bashrc"),
+-                                BlockType::kBlockAllChildren),
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".profile"),
+-                                BlockType::kBlockAllChildren),
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".zshenv"),
+-                                BlockType::kBlockAllChildren),
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".zprofile"),
+-                                BlockType::kBlockAllChildren),
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".zshrc"),
+-                                BlockType::kBlockAllChildren),
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".zlogin"),
+-                                BlockType::kBlockAllChildren),
+-      // Block write access to */.git by default (covering .git directory and
+-      // gitfile creation, config, hooks, modules, commondir, worktrees, info,
+-      // and arbitrary subdirectories); `ShouldBlockAccessToGitPath()` carves
+-      // out safe repository data, ref, and index paths under an existing .git
+-      // directory so web-based Git clients (e.g. isomorphic-git) continue to
+-      // work. See crbug.com/465668234, crbug.com/553115714,
+-      // crbug.com/571913154, crbug.com/572269631, and crbug.com/577352729.
+-      BlockPath::CreateSuffix(FILE_PATH_LITERAL(".git"),
+-                              BlockType::kBlockWrite),
+-      // Block write access to */.mvn, which holds Maven project and JVM
+-      // configuration (such as jvm.config, maven.config, and extensions.xml),
+-      // see crbug.com/578500839.
+-      BlockPath::CreateSuffix(FILE_PATH_LITERAL(".mvn"),
+-                              BlockType::kBlockWrite),
 -#if BUILDFLAG(IS_WIN)
 -      // Some Windows specific directories to block, basically all apps, the
 -      // operating system itself, as well as configuration data for apps.
@@ -88,12 +170,17 @@ index 2382396af5..9e42dbdbdc 100644
 -      // directory, but not whole directories.
 -      BlockPath::CreateRelative(base::DIR_IE_INTERNET_CACHE,
 -                                BlockType::kBlockNestedDirectories),
--      // Block */.git/hooks on Windows, see crbug.com/465668234.
--      BlockPath::CreateSuffix(FILE_PATH_LITERAL(".git/hooks"),
--                              BlockType::kBlockWrite),
 -#endif
 -#if BUILDFLAG(IS_MAC)
 -      // Similar Mac specific blocks.
+-      // Block access to /System/Volumes (internal system and container
+-      // volumes).
+-      BlockPath::CreateAbsolute(FILE_PATH_LITERAL("/System/Volumes"),
+-                                BlockType::kBlockAllChildren),
+-      // Block access to devices via /dev, matching Linux, see
+-      // crbug.com/569012543.
+-      BlockPath::CreateAbsolute(FILE_PATH_LITERAL("/dev"),
+-                                BlockType::kBlockAllChildren),
 -      BlockPath::CreateRelative(base::DIR_APP_DATA,
 -                                BlockType::kBlockAllChildren),
 -      // Block access to the current bundle directory.
@@ -144,16 +231,32 @@ index 2382396af5..9e42dbdbdc 100644
 -                                BlockType::kBlockAllChildren),
 -      BlockPath::CreateAbsolute(FILE_PATH_LITERAL("/etc"),
 -                                BlockType::kBlockAllChildren),
--      // And block all of ~/.config, matching the similar restrictions on mac
--      // and windows.
--      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".config"),
+-      // And runtime data in /run, including per-session runtime directories
+-      // (/run/user/<uid>, the default $XDG_RUNTIME_DIR), see
+-      // crbug.com/577376424.
+-      BlockPath::CreateAbsolute(FILE_PATH_LITERAL("/run"),
 -                                BlockType::kBlockAllChildren),
 -      // Block ~/.dbus as well, just in case, although there probably isn't much
 -      // a website can do with access to that directory and its contents.
 -      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".dbus"),
 -                                BlockType::kBlockAllChildren),
--      // And block all of ~/.cache, matching the similar restrictions on mac
--      // and windows.
+-      // Block per-user application data, see crbug.com/561996724.
+-      BlockPath::CreateRelative(base::DIR_HOME,
+-                                FILE_PATH_LITERAL(".local/share"),
+-                                BlockType::kBlockAllChildren),
+-      // Block the legacy per-user fontconfig configuration, see
+-      // crbug.com/559780982. The current location is under ~/.config.
+-      BlockPath::CreateRelative(base::DIR_HOME,
+-                                FILE_PATH_LITERAL(".fonts.conf"),
+-                                BlockType::kBlockAllChildren),
+-      BlockPath::CreateRelative(base::DIR_HOME,
+-                                FILE_PATH_LITERAL(".fonts.conf.d"),
+-                                BlockType::kBlockAllChildren),
+-      // Block the per-user NSS database, see crbug.com/557367241.
+-      BlockPath::CreateRelative(base::DIR_HOME, FILE_PATH_LITERAL(".pki"),
+-                                BlockType::kBlockAllChildren),
+-      // Also block base::DIR_CACHE to cover $XDG_CACHE_HOME overrides on Linux
+-      // and ChromeOS, and the app cache directory on Android.
 -      BlockPath::CreateRelative(base::DIR_CACHE, BlockType::kBlockAllChildren),
 -#endif
 -#if BUILDFLAG(IS_ANDROID)
@@ -196,21 +299,7 @@ index 2382396af5..9e42dbdbdc 100644
 -                                    &path)) {
 -          continue;
 -        }
-+// This patch moves the deleted content from this file over to
-+// chrome/browser/file_system_access/chrome_file_system_access_permission_context.h.
-+// NOTE IF THERE IS A CONFLICT ABOVE, you will need to copy the changes in the
-+// removed block over to chrome_file_system_access_permission_context.h.
-+
-+// Returns true if `child_components` is the same as or a descendant of
-+// `parent_components`, ignoring case differences.
-+bool IsPathOrDescendantIgnoreCase(
-+    const std::vector<base::FilePath::StringType>& parent_components,
-+    const std::vector<base::FilePath::StringType>& child_components) {
-+  if (parent_components.empty() ||
-+      parent_components.size() > child_components.size()) {
-+    return false;
-+  }
- 
+-
 -        if (blocked_path.path) {
 -          path = path.Append(blocked_path.path);
 -        }
@@ -222,46 +311,26 @@ index 2382396af5..9e42dbdbdc 100644
 -        continue;
 -      }
 -    }
-+  return std::equal(parent_components.begin(), parent_components.end(),
-+                    child_components.begin(),
-+                    base::FilePath::CompareEqualIgnoreCase);
-+}
- 
+-
 -    block_path_rules->block_path_rules_.emplace_back(
--        should_normalize_file_path ? NormalizeFilePath(path) : path,
+-        NormalizeFilePathForBlocklist(path, should_normalize_file_path),
 -        blocked_path.block_type);
-+// Returns true if `child_path` is the same as or a descendant of
-+// `parent_path`, ignoring case differences. Unlike
-+// `base::FilePath::IsParent()`, this handles case-variant paths returned by
-+// native pickers on case-insensitive filesystems.
-+bool IsPathOrDescendantIgnoreCase(
-+    const base::FilePath& parent_path,
-+    const std::vector<base::FilePath::StringType>& parent_components,
-+    const base::FilePath& child_path) {
-+  // Fast path: Exact match or case-sensitive parent match.
-+  if (child_path == parent_path || parent_path.IsParent(child_path)) {
-+    return true;
-   }
-+  return IsPathOrDescendantIgnoreCase(parent_components,
-+                                      child_path.GetComponents());
-+}
- 
+-  }
+-
 -  return block_path_rules;
-+// Returns true if `parent_components` is a strict parent of
-+// `child_components`, ignoring case differences.
-+bool IsParentIgnoreCase(
-+    const std::vector<base::FilePath::StringType>& parent_components,
-+    const std::vector<base::FilePath::StringType>& child_components) {
-+  return parent_components.size() < child_components.size() &&
-+         IsPathOrDescendantIgnoreCase(parent_components, child_components);
- }
+-}
++// This patch moves the deleted content from this file over to
++// chrome/browser/file_system_access/chrome_file_system_access_permission_context.h.
++// NOTE IF THERE IS A CONFLICT ABOVE, you will need to copy the changes in the
++// removed block over to chrome_file_system_access_permission_context.h.
  
- // Checks if `path` should be blocked by the `rules`.
+ // Returns true if `child_components` is the same as or a descendant of
+ // `parent_components`, ignoring case differences.
 diff --git a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.h b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.h
-index fafd956302..4c9bb0c07f 100644
+index 916e3ba85d..e2ff6dfcb6 100644
 --- a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.h
 +++ b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.h
-@@ -692,7 +692,7 @@ class ChromeFileSystemAccessPermissionContext
+@@ -697,7 +697,7 @@ class ChromeFileSystemAccessPermissionContext
              FILE_PATH_LITERAL("Library/Mobile Documents/com~apple~CloudDocs"),
              BlockType::kDontBlockChildren),
    #endif
@@ -270,8 +339,20 @@ index fafd956302..4c9bb0c07f 100644
          // On Linux also block access to devices via /dev.
          BlockPath::CreateAbsolute(FILE_PATH_LITERAL("/dev"),
                                    BlockType::kBlockAllChildren),
+diff --git a/chrome/browser/headless/headless_mode_init.cc b/chrome/browser/headless/headless_mode_init.cc
+index 8bc4858d24..1b09d4c778 100644
+--- a/chrome/browser/headless/headless_mode_init.cc
++++ b/chrome/browser/headless/headless_mode_init.cc
+@@ -25,6 +25,7 @@
+ #include "content/public/common/content_switches.h"
+ 
+ #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
++#include "components/headless/gpu_util/headless_gpu_util.h"  // nogncheck
+ #include "ui/gl/gl_switches.h"               // nogncheck
+ #include "ui/ozone/public/ozone_switches.h"  // nogncheck
+ #endif
 diff --git a/chrome/browser/process_singleton_posix.cc b/chrome/browser/process_singleton_posix.cc
-index 0bd1e387e2..da9a485a05 100644
+index d8441d2826..632983a752 100644
 --- a/chrome/browser/process_singleton_posix.cc
 +++ b/chrome/browser/process_singleton_posix.cc
 @@ -105,7 +105,7 @@
@@ -429,10 +510,10 @@ index 8c48d3765d..8304d351f5 100644
                                    1u);
  #endif  // BUILDFLAG(IS_WIN)
 diff --git a/content/browser/child_process_launcher_helper_linux.cc b/content/browser/child_process_launcher_helper_linux.cc
-index c188cd72bc..d0a99a2d21 100644
+index 771635fe3e..7c54a4916f 100644
 --- a/content/browser/child_process_launcher_helper_linux.cc
 +++ b/content/browser/child_process_launcher_helper_linux.cc
-@@ -73,7 +73,25 @@ bool ChildProcessLauncherHelper::BeforeLaunchOnLauncherThread(
+@@ -74,7 +74,25 @@ bool ChildProcessLauncherHelper::BeforeLaunchOnLauncherThread(
        options->fds_to_remap.emplace_back(sandbox_fd, GetSandboxFD());
      }
  
@@ -457,12 +538,141 @@ index c188cd72bc..d0a99a2d21 100644
 +    options->clear_environment = !delegate_->ShouldInheritEnvironment();
    } else {
  #if !BUILDFLAG(IS_BSD)
-     DCHECK(GetZygoteForLaunch());
+     CHECK(GetZygoteForLaunch(), base::NotFatalUntil::M159);
+diff --git a/content/utility/on_device_model/on_device_model_sandbox_init.cc b/content/utility/on_device_model/on_device_model_sandbox_init.cc
+index 0605b48c06..1cbd5495bb 100644
+--- a/content/utility/on_device_model/on_device_model_sandbox_init.cc
++++ b/content/utility/on_device_model/on_device_model_sandbox_init.cc
+@@ -19,10 +19,16 @@
+ #endif
+ 
+ #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_BSD)
++#include <dlfcn.h>
+ #include <errno.h>
++#include <sys/stat.h>
++#include <sys/sysmacros.h>
+ 
++#include "base/files/file_enumerator.h"
++#include "base/strings/stringprintf.h"
+ #include "content/common/gpu_pre_sandbox_hook_linux.h"
+ #include "gpu/config/gpu_info_collector.h"  // nogncheck
++#include "sandbox/policy/features.h"
+ #if BUILDFLAG(IS_BSD)
+ #include "sandbox/policy/sandbox.h"
+ #else
+@@ -184,11 +190,27 @@ bool PreSandboxInit() {
+         }
+       }
+     }
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
++    // Pin the Vulkan loader selected by Dawn. Must run while `instance` is in
++    // scope: it holds the loader via VulkanInstance::mVulkanLib, dlopen()ed
++    // with RTLD_NOW and dlclose()d on destruction
++    // (third_party/dawn/src/dawn/common/DynamicLib.cpp). RTLD_NOLOAD finds it
++    // by SONAME without loading anything; RTLD_NODELETE keeps it loaded after
++    // `instance` is destroyed, so later dlopen("libvulkan.so.1") calls (e.g.
++    // content::LoadLibrariesForGpu()) reuse it instead of loading another copy.
++    dlopen("libvulkan.so.1", RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE);
++#elif BUILDFLAG(IS_BSD)
++    dlopen("libvulkan.so", RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE);
++#endif
+ #endif
+   }
+   return true;
+ }
+ 
++bool WasPreSandboxInitCalled() {
++  return g_pre_sandbox_init_called;
++}
++
+ #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_BSD)
+ void AddSandboxLinuxOptions(sandbox::policy::SandboxLinux::Options& options) {
+   // Make sure any necessary vendor-specific options are set.
+@@ -212,16 +234,33 @@ void AddSandboxLinuxOptions(sandbox::policy::SandboxLinux::Options& options) {
+   }
+ }
+ 
+-bool PreSandboxHook(sandbox::policy::SandboxLinux::Options options) {
++bool PreSandboxHook(bool run_pre_sandbox_init,
++                    sandbox::policy::SandboxLinux::Options options) {
+ #if !BUILDFLAG(IS_BSD)
+   std::vector<sandbox::syscall_broker::BrokerFilePermission> file_permissions =
+       content::FilePermissionsForGpu(options);
+   file_permissions.push_back(
+       sandbox::syscall_broker::BrokerFilePermission::ReadOnly(
+           "/sys/devices/system/cpu/online"));
++      AddVulkanDriverPermissions(file_permissions);
+ 
+   sandbox::policy::SandboxLinux::GetInstance()->StartBrokerProcess(
+       content::CommandSetForGPU(options), file_permissions, options);
++
++  if (run_pre_sandbox_init) {
++    // Now that the broker process has been forked from a single-threaded
++    // process, warm drivers and load internal libraries. Any threads spawned
++    // here will be synchronized and covered when StartSeccompBPF() applies the
++    // Seccomp-BPF filter via TSYNC immediately following this hook.
++    //
++    // Must run before content::LoadLibrariesForGpu(), whose
++    // dlopen("libvulkan.so.1") would otherwise load a loader other than Dawn's
++    // (e.g. the system one in non-component builds). Dawn would then load
++    // "<module_dir>/libvulkan.so.1" as a second copy.
++    if (!PreSandboxInit()) {
++      return false;
++    }
++  }
+ #endif
+ 
+   if (!content::LoadLibrariesForGpu(options)) {
+diff --git a/content/utility/on_device_model/on_device_model_sandbox_init.h b/content/utility/on_device_model/on_device_model_sandbox_init.h
+index 98bdb985c9..336a9de13f 100644
+--- a/content/utility/on_device_model/on_device_model_sandbox_init.h
++++ b/content/utility/on_device_model/on_device_model_sandbox_init.h
+@@ -42,7 +42,11 @@ bool WasPreSandboxInitCalled();
+ #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_BSD)
+ void AddSandboxLinuxOptions(sandbox::policy::SandboxLinux::Options& options);
+ 
++// Starts the syscall broker and preloads GPU libraries. When
++// `run_pre_sandbox_init` is true, also calls `PreSandboxInit()` after forking
++// the broker so driver-warming threads are not present during fork.
+ [[nodiscard]] bool PreSandboxHook(
++    bool run_pre_sandbox_init,
+     sandbox::policy::SandboxLinux::Options options);
+ #endif
+ 
+diff --git a/content/utility/utility_main.cc b/content/utility/utility_main.cc
+index ccf8baec40..160b5ddb82 100644
+--- a/content/utility/utility_main.cc
++++ b/content/utility/utility_main.cc
+@@ -306,9 +306,15 @@ int UtilityMain(MainFunctionParams parameters) {
+     }
+   }
+ 
++  // On Linux and ChromeOS, `PreSandboxInit()` is deferred to `PreSandboxHook()`
++  // so the broker process can be safely forked before driver warming spawns
++  // threads. Any threads spawned by `PreSandboxInit()` are then covered by
++  // Seccomp-BPF via TSYNC.
++#if !BUILDFLAG(IS_LINUX) && !BUILDFLAG(IS_CHROMEOS)
+   if (utility_sub_type == on_device_model::mojom::OnDeviceModelService::Name_) {
+     CHECK(on_device_model::PreSandboxInit());
+   }
++#endif
+ 
+ #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_BSD)
+ 
+@@ -422,8 +428,6 @@ int UtilityMain(MainFunctionParams parameters) {
+ #if !BUILDFLAG(IS_BSD)
+   if (!sandbox::policy::IsUnsandboxedSandboxType(sandbox_type) &&
+       (parameters.zygote_child || !pre_sandbox_hook.is_null())) {
+-    sandbox_options.use_amd_specific_policies =
+-        ShouldUseAmdGpuPolicy(sandbox_type);
+     sandbox::policy::Sandbox::Initialize(
+         sandbox_type, std::move(pre_sandbox_hook), sandbox_options);
+   }
 diff --git a/electron/BUILD.gn b/electron/BUILD.gn
-index 41357a0b31..d1b805a141 100644
+index 744e8d3b6e..dcade97246 100644
 --- a/electron/BUILD.gn
 +++ b/electron/BUILD.gn
-@@ -692,7 +692,7 @@ source_set("electron_lib") {
+@@ -786,7 +786,7 @@ source_set("electron_lib") {
      defines += [ "GDK_DISABLE_DEPRECATION_WARNINGS" ]
    }
  
@@ -471,7 +681,7 @@ index 41357a0b31..d1b805a141 100644
      deps += [
        "//components/crash/core/app",
        "//components/crash/core/browser",
-@@ -802,6 +802,12 @@ source_set("electron_lib") {
+@@ -913,6 +913,12 @@ source_set("electron_lib") {
        cflags_objcc = [ "-fobjc-weak" ]
      }
    }
@@ -484,7 +694,7 @@ index 41357a0b31..d1b805a141 100644
    if (is_linux) {
      libs = [ "xshmfence" ]
      deps += [
-@@ -1070,6 +1076,29 @@ if (electron_generate_js2c_code_cache) {
+@@ -1182,6 +1188,29 @@ if (electron_generate_js2c_code_cache) {
      ]
    }
  
@@ -514,7 +724,7 @@ index 41357a0b31..d1b805a141 100644
    foreach(_f, _js2c_cc_flavors) {
      action("run_electron_natives_codecache_" + _f.name) {
        deps = [
-@@ -1077,6 +1106,9 @@ if (electron_generate_js2c_code_cache) {
+@@ -1189,6 +1218,9 @@ if (electron_generate_js2c_code_cache) {
          "//tools/v8_context_snapshot",
          "//v8:run_mksnapshot_default",
        ]
@@ -524,7 +734,7 @@ index 41357a0b31..d1b805a141 100644
        script = "//v8/tools/run.py"
        _gen_dir =
            get_label_info(":electron_natives_codecache($v8_snapshot_toolchain)",
-@@ -1103,11 +1135,38 @@ if (electron_generate_js2c_code_cache) {
+@@ -1215,11 +1247,38 @@ if (electron_generate_js2c_code_cache) {
    # Browser flavor, built against the embedded Node startup snapshot so its
    # code-cache read-only checksum matches the runtime browser isolate.
    if (node_use_node_snapshot) {
@@ -563,7 +773,7 @@ index 41357a0b31..d1b805a141 100644
        script = "//v8/tools/run.py"
        _gen_dir = get_label_info(
                ":electron_natives_codecache_snapshot($v8_snapshot_toolchain)",
-@@ -1692,7 +1751,6 @@ if (is_mac) {
+@@ -1838,7 +1897,6 @@ if (is_mac) {
      ":electron_app_manifest",
      ":electron_lib",
      ":electron_win32_resources",
@@ -571,7 +781,7 @@ index 41357a0b31..d1b805a141 100644
      "//content:sandbox_helper_win",
      "//electron/buildflags",
      "//third_party/electron_node:libnode",
-@@ -1729,7 +1787,7 @@ if (is_mac) {
+@@ -1875,7 +1933,7 @@ if (is_mac) {
      } else if (is_linux) {
        sources = [
          "shell/app/electron_main_linux.cc",
@@ -580,7 +790,7 @@ index 41357a0b31..d1b805a141 100644
          "shell/app/uv_stdio_fix.cc",
          "shell/app/uv_stdio_fix.h",
        ]
-@@ -1757,7 +1815,7 @@ if (is_mac) {
+@@ -1903,7 +1961,7 @@ if (is_mac) {
        public_deps = [ "//tools/v8_context_snapshot" ]
      }
  
@@ -589,7 +799,7 @@ index 41357a0b31..d1b805a141 100644
        data_deps += [ "//components/crash/core/app:chrome_crashpad_handler" ]
      }
  
-@@ -1824,7 +1882,7 @@ if (is_mac) {
+@@ -1974,7 +2032,7 @@ if (is_mac) {
          configs += [ "//build/config/gcc:rpath_for_built_shared_libraries" ]
        }
  
@@ -598,7 +808,7 @@ index 41357a0b31..d1b805a141 100644
          deps += [ "//sandbox/linux:chrome_sandbox" ]
        }
      }
-@@ -1953,7 +2011,9 @@ dist_zip("electron_dist_zip") {
+@@ -2117,7 +2175,9 @@ dist_zip("electron_dist_zip") {
        ]
      }
  
@@ -610,10 +820,10 @@ index 41357a0b31..d1b805a141 100644
    deps = data_deps
    if (electron_use_resource_allowlist) {
 diff --git a/electron/build/args/all.gn b/electron/build/args/all.gn
-index 5e5fdd5777..271470c738 100644
+index 7e471a9262..1e981202c1 100644
 --- a/electron/build/args/all.gn
 +++ b/electron/build/args/all.gn
-@@ -40,8 +40,8 @@ v8_enable_snapshot_native_code_counters = false
+@@ -50,8 +50,8 @@ v8_enable_snapshot_native_code_counters = false
  v8_enable_javascript_promise_hooks = true
  
  enable_cdm_host_verification = false
@@ -638,10 +848,10 @@ index 443c9c2f00..0812396f87 100644
    }
  
 diff --git a/electron/filenames.gni b/electron/filenames.gni
-index 36fa7b0cc6..6747947fad 100644
+index c4bb9bf840..c600126eac 100644
 --- a/electron/filenames.gni
 +++ b/electron/filenames.gni
-@@ -270,8 +270,8 @@ filenames = {
+@@ -276,8 +276,8 @@ filenames = {
      "shell/app/command_line_args.h",
      "shell/app/electron_content_client.cc",
      "shell/app/electron_content_client.h",
@@ -652,19 +862,6 @@ index 36fa7b0cc6..6747947fad 100644
      "shell/app/electron_main_delegate.cc",
      "shell/app/electron_main_delegate.h",
      "shell/app/node_main.cc",
-diff --git a/electron/lib/browser/api/app.ts b/electron/lib/browser/api/app.ts
-index e61e7fbf22..d55fb6f945 100644
---- a/electron/lib/browser/api/app.ts
-+++ b/electron/lib/browser/api/app.ts
-@@ -71,7 +71,7 @@ if (process.platform === 'darwin') {
-   app.dock!.getMenu = () => dockMenu;
- }
- 
--if (process.platform === 'linux') {
-+if (process.platform === 'linux' || process.platform === 'freebsd' || process.platform === 'netbsd') {
-   const patternVmRSS = /^VmRSS:\s*(\d+) kB$/m;
-   const patternVmHWM = /^VmHWM:\s*(\d+) kB$/m;
- 
 diff --git a/electron/lib/browser/api/dialog.ts b/electron/lib/browser/api/dialog.ts
 index 74fec273e3..84a001ce9f 100644
 --- a/electron/lib/browser/api/dialog.ts
@@ -678,19 +875,6 @@ index 74fec273e3..84a001ce9f 100644
      return text.replaceAll('_', '__').replaceAll(/&(.?)/g, (match, after) => {
        if (after === '&') return after;
        return `_${after}`;
-diff --git a/electron/lib/browser/api/menu-item-roles.ts b/electron/lib/browser/api/menu-item-roles.ts
-index 63f443ff4f..d422c923dd 100644
---- a/electron/lib/browser/api/menu-item-roles.ts
-+++ b/electron/lib/browser/api/menu-item-roles.ts
-@@ -3,7 +3,7 @@ import type { WebContents, MenuItemConstructorOptions } from 'electron/main';
- 
- const isMac = process.platform === 'darwin';
- const isWindows = process.platform === 'win32';
--const isLinux = process.platform === 'linux';
-+const isLinux = (process.platform === 'linux' || process.platform === 'freebsd' || process.platform === 'netbsd');
- 
- type RoleId =
-   | 'about'
 diff --git a/electron/lib/browser/api/power-monitor.ts b/electron/lib/browser/api/power-monitor.ts
 index 855978ccfc..8e8912a2bf 100644
 --- a/electron/lib/browser/api/power-monitor.ts
@@ -704,31 +888,6 @@ index 855978ccfc..8e8912a2bf 100644
          // On Linux, we inhibit shutdown in order to give the app a chance to
          // decide whether or not it wants to prevent the shutdown. We don't
          // inhibit the shutdown event unless there's a listener for it. This
-diff --git a/electron/lib/browser/init.ts b/electron/lib/browser/init.ts
-index d1815f4279..fcfa3de057 100644
---- a/electron/lib/browser/init.ts
-+++ b/electron/lib/browser/init.ts
-@@ -132,7 +132,7 @@ if (packageJson.productName != null) {
-   app.name = `${packageJson.name}`.trim();
- }
- 
--if (process.platform === 'linux') {
-+if (process.platform === 'linux' || process.platform === 'freebsd' || process.platform === 'netbsd') {
-   const { defaultDesktopName } =
-     require('@electron/internal/browser/desktop-name') as typeof import('@electron/internal/browser/desktop-name');
-   app.setDesktopName(packageJson.desktopName || defaultDesktopName(app.name));
-diff --git a/electron/lib/renderer/security-warnings.ts b/electron/lib/renderer/security-warnings.ts
-index 42b69d1e6c..6717efdbfc 100644
---- a/electron/lib/renderer/security-warnings.ts
-+++ b/electron/lib/renderer/security-warnings.ts
-@@ -25,6 +25,7 @@ const shouldLogSecurityWarnings = function (): boolean {
-       shouldLog = execPath.endsWith('MacOS/Electron') || execPath.includes('Electron.app/Contents/Frameworks/');
-       break;
-     case 'freebsd':
-+    case 'netbsd':
-     case 'linux':
-       shouldLog = execPath.endsWith('/electron');
-       break;
 diff --git a/electron/node_modules/@sentry/cli/scripts/install.js b/electron/node_modules/@sentry/cli/scripts/install.js
 index 0728957daf..8a49011a25 100644
 --- a/electron/node_modules/@sentry/cli/scripts/install.js
@@ -770,7 +929,7 @@ index a05fe1c9f9..b82036830e 100644
    'linux2': 'linux',
    'win32': 'win32',
 diff --git a/electron/script/lib/utils.js b/electron/script/lib/utils.js
-index f49d8a9a49..535f388caa 100644
+index 4eeae6ade9..4786797c30 100644
 --- a/electron/script/lib/utils.js
 +++ b/electron/script/lib/utils.js
 @@ -20,7 +20,7 @@ function getElectronExec() {
@@ -783,10 +942,10 @@ index f49d8a9a49..535f388caa 100644
      default:
        throw new Error('Unknown platform');
 diff --git a/electron/script/pgo/collect-profile.js b/electron/script/pgo/collect-profile.js
-index a3ca206ff3..fa217ed2db 100644
+index 9be1b600ba..db05d3be2f 100644
 --- a/electron/script/pgo/collect-profile.js
 +++ b/electron/script/pgo/collect-profile.js
-@@ -75,7 +75,7 @@ function log(...args) {
+@@ -74,7 +74,7 @@ function log(...args) {
  // network workload coverage degrades but collection still succeeds.
  function installTrustedCA(caCertPath) {
    try {
@@ -827,10 +986,10 @@ index 10409425a2..92aab541c7 100755
    }
    const outDir = utils.getOutDir();
 diff --git a/electron/shell/app/electron_crash_reporter_client.cc b/electron/shell/app/electron_crash_reporter_client.cc
-index 2006fdf3e4..dc453d7af1 100644
+index 95727fe438..cf265d0e0a 100644
 --- a/electron/shell/app/electron_crash_reporter_client.cc
 +++ b/electron/shell/app/electron_crash_reporter_client.cc
-@@ -91,7 +91,7 @@ ElectronCrashReporterClient::ElectronCrashReporterClient() = default;
+@@ -94,7 +94,7 @@ ElectronCrashReporterClient::ElectronCrashReporterClient() = default;
  
  ElectronCrashReporterClient::~ElectronCrashReporterClient() = default;
  
@@ -839,8 +998,8 @@ index 2006fdf3e4..dc453d7af1 100644
  void ElectronCrashReporterClient::SetCrashReporterClientIdFromGUID(
      const std::string& client_guid) {
    crash_keys::SetMetricsClientIdFromGUID(client_guid);
-@@ -172,7 +172,7 @@ void ElectronCrashReporterClient::GetProcessSimpleAnnotations(
-   (*annotations)["ver"] = ELECTRON_VERSION_STRING;
+@@ -249,7 +249,7 @@ ElectronCrashReporterClient::GetExtraProcessAnnotations() {
+   return annotations;
  }
  
 -#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC)
@@ -849,7 +1008,7 @@ index 2006fdf3e4..dc453d7af1 100644
    return false;
  }
 diff --git a/electron/shell/app/electron_crash_reporter_client.h b/electron/shell/app/electron_crash_reporter_client.h
-index 8b1c4d1a97..0c29a23b7c 100644
+index c6e9134b96..ebe9514b0b 100644
 --- a/electron/shell/app/electron_crash_reporter_client.h
 +++ b/electron/shell/app/electron_crash_reporter_client.h
 @@ -30,7 +30,7 @@ class ElectronCrashReporterClient : public crash_reporter::CrashReporterClient {
@@ -861,7 +1020,7 @@ index 8b1c4d1a97..0c29a23b7c 100644
    void SetCrashReporterClientIdFromGUID(
        const std::string& client_guid) override;
    base::FilePath GetReporterLogFilename() override;
-@@ -64,7 +64,7 @@ class ElectronCrashReporterClient : public crash_reporter::CrashReporterClient {
+@@ -71,7 +71,7 @@ class ElectronCrashReporterClient : public crash_reporter::CrashReporterClient {
    bool ReportingIsEnforcedByPolicy(bool* breakpad_enabled) override;
  #endif
  
@@ -871,10 +1030,10 @@ index 8b1c4d1a97..0c29a23b7c 100644
  #endif
  
 diff --git a/electron/shell/app/electron_main_delegate.cc b/electron/shell/app/electron_main_delegate.cc
-index 598fe38745..c04724005e 100644
+index 0300956252..0321c384cf 100644
 --- a/electron/shell/app/electron_main_delegate.cc
 +++ b/electron/shell/app/electron_main_delegate.cc
-@@ -67,7 +67,7 @@
+@@ -65,7 +65,7 @@
  #include "chrome/child/v8_crashpad_support_win.h"
  #endif
  
@@ -883,7 +1042,7 @@ index 598fe38745..c04724005e 100644
  #include "base/nix/xdg_util.h"
  #include "ui/linux/display_server_utils.h"
  #include "v8/include/v8-wasm-trap-handler-posix.h"
-@@ -78,7 +78,7 @@
+@@ -76,7 +76,7 @@
  #include "ui/ozone/public/ozone_platform.h"
  #endif  // BUILDFLAG(IS_OZONE)
  
@@ -892,7 +1051,7 @@ index 598fe38745..c04724005e 100644
  #include "components/crash/core/app/crash_switches.h"  // nogncheck
  #include "components/crash/core/app/crashpad.h"        // nogncheck
  #include "components/crash/core/common/crash_key.h"
-@@ -221,7 +221,7 @@ std::optional<int> ElectronMainDelegate::BasicStartupComplete() {
+@@ -218,7 +218,7 @@ std::optional<int> ElectronMainDelegate::BasicStartupComplete() {
      base::win::PinUser32();
  #endif
  
@@ -901,7 +1060,7 @@ index 598fe38745..c04724005e 100644
    // Check for --no-sandbox parameter when running as root.
    if (getuid() == 0 && IsSandboxEnabled(command_line))
      LOG(FATAL) << "Running as root without --"
-@@ -271,7 +271,7 @@ void ElectronMainDelegate::PreSandboxStartup() {
+@@ -268,7 +268,7 @@ void ElectronMainDelegate::PreSandboxStartup() {
        /* is_preinit = */ IsBrowserProcess() || IsZygoteProcess());
  #endif
  
@@ -910,7 +1069,7 @@ index 598fe38745..c04724005e 100644
    crash_reporter::InitializeCrashKeys();
  #endif
  
-@@ -306,7 +306,7 @@ void ElectronMainDelegate::PreSandboxStartup() {
+@@ -310,7 +310,7 @@ void ElectronMainDelegate::PreSandboxStartup() {
    }
  #endif
  
@@ -919,7 +1078,7 @@ index 598fe38745..c04724005e 100644
    crash_keys::SetCrashKeysFromCommandLine(*command_line);
    crash_keys::SetPlatformCrashKey();
  #endif
-@@ -325,7 +325,7 @@ void ElectronMainDelegate::PreSandboxStartup() {
+@@ -329,7 +329,7 @@ void ElectronMainDelegate::PreSandboxStartup() {
  #if BUILDFLAG(IS_OZONE)
      // Initialize Ozone platform and add required feature flags as per
      // platform's properties.
@@ -928,7 +1087,7 @@ index 598fe38745..c04724005e 100644
      ui::SetOzonePlatformForLinuxIfNeeded(*command_line);
  #endif
      ui::OzonePlatform::PreSandboxStartup();
-@@ -358,7 +358,7 @@ std::optional<int> ElectronMainDelegate::PreBrowserMain() {
+@@ -362,7 +362,7 @@ std::optional<int> ElectronMainDelegate::PreBrowserMain() {
  #if BUILDFLAG(IS_MAC)
    RegisterAtomCrApp();
  #endif
@@ -938,7 +1097,7 @@ index 598fe38745..c04724005e 100644
    auto env = base::Environment::Create();
    base::nix::ExtractXdgActivationTokenFromEnv(*env);
 diff --git a/electron/shell/app/node_main.cc b/electron/shell/app/node_main.cc
-index 6230de1cb5..717d7c1632 100644
+index c3f10cf1c0..05cb0c89ec 100644
 --- a/electron/shell/app/node_main.cc
 +++ b/electron/shell/app/node_main.cc
 @@ -54,7 +54,7 @@
@@ -967,20 +1126,20 @@ index 6230de1cb5..717d7c1632 100644
    electron::crash_keys::GetCrashKeys(&keys);
  #endif
    return gin::ConvertToV8(isolate, keys);
-@@ -323,7 +323,7 @@ int NodeMain() {
+@@ -339,7 +339,7 @@ int NodeMain() {
        // Setup process.crashReporter in child node processes
        auto reporter = gin_helper::Dictionary::CreateEmpty(isolate);
-       reporter.SetMethod("getParameters", &GetParameters);
+       reporter.SetMethod<&GetParameters>("getParameters");
 -#if IS_MAS_BUILD()
 +#if IS_MAS_BUILD() || BUILDFLAG(IS_BSD)
-       reporter.SetMethod("addExtraParameter", &SetCrashKeyStub);
-       reporter.SetMethod("removeExtraParameter", &ClearCrashKeyStub);
+       reporter.SetMethod<&SetCrashKeyStub>("addExtraParameter");
+       reporter.SetMethod<&ClearCrashKeyStub>("removeExtraParameter");
  #else
 diff --git a/electron/shell/browser/api/electron_api_app.cc b/electron/shell/browser/api/electron_api_app.cc
-index 3e432eb9c5..31479e9573 100644
+index 614e073ea6..b910a4f617 100644
 --- a/electron/shell/browser/api/electron_api_app.cc
 +++ b/electron/shell/browser/api/electron_api_app.cc
-@@ -110,7 +110,7 @@
+@@ -120,7 +120,7 @@
  #include "ui/base/resource/resource_bundle.h"
  #endif
  
@@ -989,16 +1148,16 @@ index 3e432eb9c5..31479e9573 100644
  #include "base/nix/scoped_xdg_activation_token_injector.h"
  #include "base/nix/xdg_util.h"
  #endif
-@@ -438,7 +438,7 @@ bool NotificationCallbackWrapper(
+@@ -448,7 +448,7 @@ bool NotificationCallbackWrapper(
      base::CommandLine cmd,
      const base::FilePath& cwd,
-     const std::vector<uint8_t> additional_data) {
+     std::vector<uint8_t> additional_data) {
 -#if BUILDFLAG(IS_LINUX)
 +#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
    // Set the global activation token sent as a command line switch by another
    // electron app instance. This also removes the switch after use to prevent
    // any side effects of leaving it in the command line after this point.
-@@ -618,7 +618,7 @@ void App::OnWillFinishLaunching() {
+@@ -630,7 +630,7 @@ void App::OnWillFinishLaunching() {
  }
  
  void App::OnFinishLaunching(base::DictValue launch_info) {
@@ -1007,7 +1166,7 @@ index 3e432eb9c5..31479e9573 100644
    // Set the application name for audio streams shown in external
    // applications. Only affects pulseaudio currently.
    media::AudioManager::SetGlobalAppName(Browser::Get()->GetName());
-@@ -972,7 +972,7 @@ void App::SetPath(gin_helper::ErrorThrower thrower,
+@@ -1022,7 +1022,7 @@ void App::SetPath(gin_helper::ErrorThrower thrower,
  }
  
  void App::SetDesktopName(const std::string& desktop_name) {
@@ -1016,7 +1175,7 @@ index 3e432eb9c5..31479e9573 100644
    auto env = base::Environment::Create();
    env->SetVar("CHROME_DESKTOP", desktop_name);
    // The Linux application name, and so the user agent, comes from this file.
-@@ -1082,7 +1082,7 @@ bool App::RequestSingleInstanceLock(gin::Arguments* args) {
+@@ -1132,7 +1132,7 @@ bool App::RequestSingleInstanceLock(gin::Arguments* args) {
        base::BindRepeating(NotificationCallbackWrapper, cb));
  #endif
  
@@ -1025,20 +1184,20 @@ index 3e432eb9c5..31479e9573 100644
    // Read the xdg-activation token and set it in the command line for the
    // duration of the notification in order to ensure this is propagated to an
    // already running electron app instance if it exists.
-@@ -1480,7 +1480,7 @@ std::vector<gin_helper::Dictionary> App::GetAppMetrics(v8::Isolate* isolate) {
-       pid_dict.Set("name", process_metric.second->name);
-     }
- 
--#if !BUILDFLAG(IS_LINUX)
-+#if !BUILDFLAG(IS_LINUX) && !BUILDFLAG(IS_BSD)
-     auto memory_info = process_metric.second->GetMemoryInfo();
- 
-     auto memory_dict = gin_helper::Dictionary::CreateEmpty(isolate);
+@@ -2259,7 +2259,7 @@ void Initialize(v8::Local<v8::Object> exports,
+         context, electron::GetEventEmitterPrototype(isolate));
+   }
+   dict.Set("app", app);
+-#if BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
+   // For desktop-name.spec.
+   dict.SetMethod(
+       "defaultDesktopName",
 diff --git a/electron/shell/browser/api/electron_api_base_window.cc b/electron/shell/browser/api/electron_api_base_window.cc
-index 6715cec95f..32bf441381 100644
+index 0c005156b5..033adf5e40 100644
 --- a/electron/shell/browser/api/electron_api_base_window.cc
 +++ b/electron/shell/browser/api/electron_api_base_window.cc
-@@ -52,7 +52,7 @@
+@@ -57,7 +57,7 @@
  #include "shell/browser/ui/views/win_frame_view.h"
  #include "shell/browser/ui/win/taskbar_host.h"
  #include "ui/base/win/shell.h"
@@ -1047,7 +1206,7 @@ index 6715cec95f..32bf441381 100644
  #include "shell/browser/ui/views/electron_frame_view_linux.h"
  #include "ui/gfx/image/image_skia.h"
  #endif
-@@ -1094,7 +1094,7 @@ void BaseWindow::SetIconImpl(v8::Isolate* isolate,
+@@ -1178,7 +1178,7 @@ void BaseWindow::SetIconImpl(v8::Isolate* isolate,
    static_cast<NativeWindowViews*>(window_.get())
        ->SetIcon(native_image->GetHICON(GetSystemMetrics(SM_CXSMICON)),
                  native_image->GetHICON(GetSystemMetrics(SM_CXICON)));
@@ -1056,7 +1215,7 @@ index 6715cec95f..32bf441381 100644
    static_cast<NativeWindowViews*>(window_.get())
        ->SetIcon(native_image->image().AsImageSkia());
  #endif
-@@ -1195,7 +1195,7 @@ v8::Local<v8::Value> BaseWindow::GetAccentColor() const {
+@@ -1279,7 +1279,7 @@ v8::Local<v8::Value> BaseWindow::GetAccentColor() const {
  }
  #endif
  
@@ -1065,20 +1224,20 @@ index 6715cec95f..32bf441381 100644
  void BaseWindow::SetTitleBarOverlay(const gin_helper::Dictionary& options,
                                      gin::Arguments* args) {
    static_cast<NativeWindowViews*>(window_.get())
-@@ -1473,7 +1473,7 @@ void BaseWindow::BuildPrototype(v8::Isolate* isolate,
-       .SetMethod("setThumbnailToolTip", &BaseWindow::SetThumbnailToolTip)
-       .SetMethod("setAppDetails", &BaseWindow::SetAppDetails)
+@@ -1600,7 +1600,7 @@ void BaseWindow::BuildPrototype(v8::Isolate* isolate,
+       .SetMethod<&BaseWindow::SetThumbnailToolTip>("setThumbnailToolTip")
+       .SetMethod<&BaseWindow::SetAppDetails>("setAppDetails")
  #endif
 -#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
 +#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
-       .SetMethod("setTitleBarOverlay", &BaseWindow::SetTitleBarOverlay)
+       .SetMethod<&BaseWindow::SetTitleBarOverlay>("setTitleBarOverlay")
  #endif
-       .SetProperty("id", &BaseWindow::GetID);
+       .SetProperty<&BaseWindow::GetID>("id");
 diff --git a/electron/shell/browser/api/electron_api_base_window.h b/electron/shell/browser/api/electron_api_base_window.h
-index 588dfcef0b..ce1504e2a2 100644
+index 93b2615428..7289219769 100644
 --- a/electron/shell/browser/api/electron_api_base_window.h
 +++ b/electron/shell/browser/api/electron_api_base_window.h
-@@ -281,7 +281,7 @@ class BaseWindow : public gin_helper::TrackableObject<BaseWindow>,
+@@ -301,7 +301,7 @@ class BaseWindow : public gin_helper::TrackableObject<BaseWindow>,
    v8::Local<v8::Value> GetAccentColor() const;
  #endif
  
@@ -1088,10 +1247,10 @@ index 588dfcef0b..ce1504e2a2 100644
                            gin::Arguments* args);
  #endif
 diff --git a/electron/shell/browser/api/electron_api_clipboard.cc b/electron/shell/browser/api/electron_api_clipboard.cc
-index c3fc8d3114..0bd0abf048 100644
+index ce3a76126b..f4e7f5308c 100644
 --- a/electron/shell/browser/api/electron_api_clipboard.cc
 +++ b/electron/shell/browser/api/electron_api_clipboard.cc
-@@ -108,7 +108,7 @@ void EnumerateAvailableTypes(ui::ClipboardBuffer buffer,
+@@ -107,7 +107,7 @@ void EnumerateAvailableTypes(ui::ClipboardBuffer buffer,
    // clipboard) to discover them before finalizing.
    TypesCallback add_bookmark = base::BindOnce(
        [](TypesCallback finalize, std::vector<std::string> types) {
@@ -1100,7 +1259,7 @@ index c3fc8d3114..0bd0abf048 100644
          ui::Clipboard::GetForCurrentThread()->ReadURL(
              /* data_dst = */ std::nullopt,
              base::BindOnce(
-@@ -440,7 +440,7 @@ void Initialize(v8::Local<v8::Object> exports,
+@@ -439,7 +439,7 @@ void Initialize(v8::Local<v8::Object> exports,
    PopulateClipboardObject(isolate, context, exports,
                            ui::ClipboardBuffer::kCopyPaste);
  
@@ -1110,10 +1269,10 @@ index c3fc8d3114..0bd0abf048 100644
    PopulateClipboardObject(isolate, context, selection,
                            ui::ClipboardBuffer::kSelection);
 diff --git a/electron/shell/browser/api/electron_api_crash_reporter.cc b/electron/shell/browser/api/electron_api_crash_reporter.cc
-index de88147e7f..5124b76ded 100644
+index c9e1c6672f..0481fa4452 100644
 --- a/electron/shell/browser/api/electron_api_crash_reporter.cc
 +++ b/electron/shell/browser/api/electron_api_crash_reporter.cc
-@@ -31,7 +31,7 @@
+@@ -38,7 +38,7 @@
  #include "shell/common/process_util.h"
  #include "shell/common/thread_restrictions.h"
  
@@ -1122,7 +1281,7 @@ index de88147e7f..5124b76ded 100644
  #include "components/crash/core/app/crashpad.h"  // nogncheck
  #include "components/crash/core/browser/crash_upload_list_crashpad.h"  // nogncheck
  #include "components/crash/core/common/crash_key.h"
-@@ -65,7 +65,7 @@ bool g_crash_reporter_initialized = false;
+@@ -72,7 +72,7 @@ bool g_crash_reporter_initialized = false;
  
  namespace electron::api::crash_reporter {
  
@@ -1131,7 +1290,7 @@ index de88147e7f..5124b76ded 100644
  namespace {
  
  void NoOp() {}
-@@ -136,7 +136,7 @@ void Start(const std::string& submit_url,
+@@ -143,7 +143,7 @@ void Start(const std::string& submit_url,
             const std::map<std::string, std::string>& extra,
             bool is_node_process) {
    TRACE_EVENT0("electron", "crash_reporter::Start");
@@ -1140,17 +1299,17 @@ index de88147e7f..5124b76ded 100644
    if (g_crash_reporter_initialized)
      return;
    g_crash_reporter_initialized = true;
-@@ -182,7 +182,7 @@ void Start(const std::string& submit_url,
+@@ -193,7 +193,7 @@ void Start(const std::string& submit_url,
  
  namespace {
  
 -#if IS_MAS_BUILD()
 +#if IS_MAS_BUILD() || BUILDFLAG(IS_BSD)
- void GetUploadedReports(
-     v8::Isolate* isolate,
-     base::OnceCallback<void(v8::Local<v8::Value>)> callback) {
-@@ -237,7 +237,7 @@ v8::Local<v8::Value> GetUploadedReports(v8::Isolate* isolate) {
- #endif
+ v8::Local<v8::Value> GetUploadedReports(v8::Isolate* isolate) {
+   return v8::Array::New(isolate);
+ }
+@@ -325,7 +325,7 @@ void Start(gin_helper::ErrorThrower thrower,
+ }
  
  void SetUploadToServer(bool upload) {
 -#if !IS_MAS_BUILD()
@@ -1158,7 +1317,7 @@ index de88147e7f..5124b76ded 100644
    ElectronCrashReporterClient::Get()->SetCollectStatsConsent(upload);
    // Reads the consent set above back through IsRunningUnattended().
    crash_reporter::SetUploadConsent(upload);
-@@ -245,7 +245,7 @@ void SetUploadToServer(bool upload) {
+@@ -333,7 +333,7 @@ void SetUploadToServer(bool upload) {
  }
  
  bool GetUploadToServer() {
@@ -1167,7 +1326,7 @@ index de88147e7f..5124b76ded 100644
    return false;
  #else
    return ElectronCrashReporterClient::Get()->GetCollectStatsConsent();
-@@ -254,7 +254,7 @@ bool GetUploadToServer() {
+@@ -342,7 +342,7 @@ bool GetUploadToServer() {
  
  v8::Local<v8::Value> GetParameters(v8::Isolate* isolate) {
    std::map<std::string, std::string> keys;
@@ -1176,17 +1335,17 @@ index de88147e7f..5124b76ded 100644
    electron::crash_keys::GetCrashKeys(&keys);
  #endif
    return gin::ConvertToV8(isolate, keys);
-@@ -267,7 +267,7 @@ void Initialize(v8::Local<v8::Object> exports,
-   v8::Isolate* const isolate = electron::JavascriptEnvironment::GetIsolate();
+@@ -356,7 +356,7 @@ void Initialize(v8::Local<v8::Object> exports,
    gin_helper::Dictionary dict(isolate, exports);
-   dict.SetMethod("start", &electron::api::crash_reporter::Start);
+   dict.SetMethod<&Start>("start");
+   dict.SetMethod<&GetLastCrashReport>("getLastCrashReport");
 -#if IS_MAS_BUILD()
 +#if IS_MAS_BUILD() || BUILDFLAG(IS_BSD)
-   dict.SetMethod("addExtraParameter", &electron::api::crash_reporter::NoOp);
-   dict.SetMethod("removeExtraParameter", &electron::api::crash_reporter::NoOp);
+   dict.SetMethod<&electron::api::crash_reporter::NoOp>("addExtraParameter");
+   dict.SetMethod<&electron::api::crash_reporter::NoOp>("removeExtraParameter");
  #else
 diff --git a/electron/shell/browser/api/electron_api_desktop_capturer.cc b/electron/shell/browser/api/electron_api_desktop_capturer.cc
-index 8d358e67f6..f87120de1e 100644
+index 4037eb42d3..22bc6bf24b 100644
 --- a/electron/shell/browser/api/electron_api_desktop_capturer.cc
 +++ b/electron/shell/browser/api/electron_api_desktop_capturer.cc
 @@ -55,7 +55,7 @@
@@ -1198,8 +1357,21 @@ index 8d358e67f6..f87120de1e 100644
  // Private function in ui/base/x/x11_display_util.cc
  base::flat_map<x11::RandR::Output, int> GetMonitors(
      std::pair<uint32_t, uint32_t> version,
+diff --git a/electron/shell/browser/api/electron_api_menu_roles.cc b/electron/shell/browser/api/electron_api_menu_roles.cc
+index 27776a16e3..b3fda968f0 100644
+--- a/electron/shell/browser/api/electron_api_menu_roles.cc
++++ b/electron/shell/browser/api/electron_api_menu_roles.cc
+@@ -43,7 +43,7 @@ constexpr bool kIsWin = true;
+ #else
+ constexpr bool kIsWin = false;
+ #endif
+-#if BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
+ constexpr bool kIsLinux = true;
+ #else
+ constexpr bool kIsLinux = false;
 diff --git a/electron/shell/browser/api/electron_api_power_monitor.cc b/electron/shell/browser/api/electron_api_power_monitor.cc
-index f50607b93c..4ed7f5df21 100644
+index 37c8da90c1..64832656c0 100644
 --- a/electron/shell/browser/api/electron_api_power_monitor.cc
 +++ b/electron/shell/browser/api/electron_api_power_monitor.cc
 @@ -131,6 +131,11 @@ void PowerMonitor::OnSpeedLimitChange(int speed_limit) {
@@ -1237,10 +1409,10 @@ index b3207274d3..c088acb89f 100644
  #endif
  
 diff --git a/electron/shell/browser/api/electron_api_safe_storage.cc b/electron/shell/browser/api/electron_api_safe_storage.cc
-index a5a765fe8e..f4a2556d18 100644
+index bd3a37f4d2..cbcd3eb5a1 100644
 --- a/electron/shell/browser/api/electron_api_safe_storage.cc
 +++ b/electron/shell/browser/api/electron_api_safe_storage.cc
-@@ -70,7 +70,7 @@ gin::ObjectTemplateBuilder SafeStorage::GetObjectTemplateBuilder(
+@@ -88,7 +88,7 @@ gin::ObjectTemplateBuilder SafeStorage::GetObjectTemplateBuilder(
        .SetMethod("decryptString", &SafeStorage::DecryptString)
        .SetMethod("encryptStringAsync", &SafeStorage::encryptStringAsync)
        .SetMethod("decryptStringAsync", &SafeStorage::decryptStringAsync)
@@ -1249,7 +1421,7 @@ index a5a765fe8e..f4a2556d18 100644
        .SetMethod("getSelectedStorageBackend",
                   &SafeStorage::GetSelectedLinuxBackend)
  #endif
-@@ -147,7 +147,7 @@ const char* SafeStorage::GetTypeName() {
+@@ -177,7 +177,7 @@ void SafeStorage::Trace(cppgc::Visitor* visitor) const {
  bool SafeStorage::IsEncryptionAvailable() {
    if (!electron::Browser::Get()->is_ready())
      return false;
@@ -1258,7 +1430,7 @@ index a5a765fe8e..f4a2556d18 100644
    return OSCrypt::IsEncryptionAvailable() ||
           (use_password_v10_ &&
            static_cast<BrowserProcessImpl*>(g_browser_process)
-@@ -167,7 +167,7 @@ v8::Local<v8::Promise> SafeStorage::IsAsyncEncryptionAvailable(
+@@ -197,7 +197,7 @@ v8::Local<v8::Promise> SafeStorage::IsAsyncEncryptionAvailable(
      return handle;
    }
  
@@ -1267,7 +1439,7 @@ index a5a765fe8e..f4a2556d18 100644
    if (use_password_v10_ && static_cast<BrowserProcessImpl*>(g_browser_process)
                                     ->linux_storage_backend() == "basic_text") {
      promise.Resolve(true);
-@@ -190,7 +190,7 @@ void SafeStorage::SetUsePasswordV10(bool use) {
+@@ -220,7 +220,7 @@ void SafeStorage::SetUsePasswordV10(bool use) {
    use_password_v10_ = use;
  }
  
@@ -1277,10 +1449,10 @@ index a5a765fe8e..f4a2556d18 100644
    if (!electron::Browser::Get()->is_ready())
      return "unknown";
 diff --git a/electron/shell/browser/api/electron_api_safe_storage.h b/electron/shell/browser/api/electron_api_safe_storage.h
-index c23378ae64..0b957e1487 100644
+index 93d7f6bcf9..8e93ae862a 100644
 --- a/electron/shell/browser/api/electron_api_safe_storage.h
 +++ b/electron/shell/browser/api/electron_api_safe_storage.h
-@@ -78,7 +78,7 @@ class SafeStorage final : public gin_helper::DeprecatedWrappable<SafeStorage> {
+@@ -85,7 +85,7 @@ class SafeStorage final : public gin::Wrappable<SafeStorage>,
    v8::Local<v8::Promise> decryptStringAsync(v8::Isolate* isolate,
                                              v8::Local<v8::Value> buffer);
  
@@ -1290,7 +1462,7 @@ index c23378ae64..0b957e1487 100644
  #endif
  
 diff --git a/electron/shell/browser/api/electron_api_screen.cc b/electron/shell/browser/api/electron_api_screen.cc
-index 6c68ec6fc9..82d21d2115 100644
+index 3689f78596..382c6271db 100644
 --- a/electron/shell/browser/api/electron_api_screen.cc
 +++ b/electron/shell/browser/api/electron_api_screen.cc
 @@ -29,7 +29,7 @@
@@ -1339,28 +1511,37 @@ index 6c68ec6fc9..82d21d2115 100644
        .SetMethod("dipToScreenPoint", &Screen::DIPToScreenPoint)
  #endif
 diff --git a/electron/shell/browser/api/electron_api_system_preferences.cc b/electron/shell/browser/api/electron_api_system_preferences.cc
-index 52ac57acd0..c82f0be782 100644
+index bfc2ee355f..23a5f34046 100644
 --- a/electron/shell/browser/api/electron_api_system_preferences.cc
 +++ b/electron/shell/browser/api/electron_api_system_preferences.cc
-@@ -10,7 +10,7 @@
- #include "shell/common/gin_helper/handle.h"
- #include "shell/common/node_includes.h"
- #include "ui/gfx/animation/animation.h"
+@@ -16,7 +16,7 @@
+ #include "v8/include/cppgc/allocation.h"
+ #include "v8/include/cppgc/persistent.h"
+ #include "v8/include/v8-cppgc.h"
 -#if BUILDFLAG(IS_LINUX)
 +#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
- #include "content/public/browser/browser_task_traits.h"
  #include "content/public/browser/browser_thread.h"
  #include "shell/browser/api/electron_api_system_preferences.h"
-@@ -26,7 +26,7 @@ gin::DeprecatedWrapperInfo SystemPreferences::kWrapperInfo = {
- SystemPreferences::SystemPreferences() {
+ #include "shell/common/color_util.h"
+@@ -32,7 +32,7 @@ SystemPreferences::SystemPreferences(v8::Isolate* isolate) {
+   gin::PerIsolateData::From(isolate)->AddDisposeObserver(this);
    InitializeWindow();
  }
 -#elif BUILDFLAG(IS_LINUX)
 +#elif BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
- SystemPreferences::SystemPreferences()
+ SystemPreferences::SystemPreferences(v8::Isolate* isolate)
      : ui_theme_(ui::NativeTheme::GetInstanceForNativeUi()) {
-   ui_theme_->AddObserver(this);
-@@ -55,7 +55,7 @@ v8::Local<v8::Value> SystemPreferences::GetAnimationSettings(
+   gin::PerIsolateData::From(isolate)->AddDisposeObserver(this);
+@@ -51,7 +51,7 @@ void SystemPreferences::OnBeforeMicrotasksRunnerDispose(v8::Isolate* isolate) {
+   Dispose();
+ }
+ 
+-#if BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
+ void SystemPreferences::Dispose() {
+   ui_theme_->RemoveObserver(this);
+   weak_factory_.Invalidate();
+@@ -81,7 +81,7 @@ v8::Local<v8::Value> SystemPreferences::GetAnimationSettings(
    return dict.GetHandle();
  }
  
@@ -1369,11 +1550,20 @@ index 52ac57acd0..c82f0be782 100644
  std::string SystemPreferences::GetAccentColor() {
    auto const color = ui_theme_->user_color();
    if (!color.has_value())
+@@ -181,7 +181,7 @@ const char* SystemPreferences::GetHumanReadableName() const {
+ 
+ void SystemPreferences::Trace(cppgc::Visitor* visitor) const {
+   gin::Wrappable<SystemPreferences>::Trace(visitor);
+-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
+   visitor->Trace(weak_factory_);
+ #endif
+ }
 diff --git a/electron/shell/browser/api/electron_api_system_preferences.h b/electron/shell/browser/api/electron_api_system_preferences.h
-index b36c362848..92471feb87 100644
+index ec0d0a85b2..cf51fd9399 100644
 --- a/electron/shell/browser/api/electron_api_system_preferences.h
 +++ b/electron/shell/browser/api/electron_api_system_preferences.h
-@@ -19,7 +19,7 @@
+@@ -18,7 +18,7 @@
  #include "shell/browser/browser.h"
  #include "shell/browser/browser_observer.h"
  #endif
@@ -1382,7 +1572,7 @@ index b36c362848..92471feb87 100644
  #include "base/memory/raw_ptr.h"
  #include "ui/native_theme/native_theme.h"
  #include "ui/native_theme/native_theme_observer.h"
-@@ -50,7 +50,7 @@ class SystemPreferences final
+@@ -45,7 +45,7 @@ class SystemPreferences final
  #if BUILDFLAG(IS_WIN)
      ,
        public BrowserObserver
@@ -1391,7 +1581,7 @@ index b36c362848..92471feb87 100644
      ,
        public ui::NativeThemeObserver
  #endif
-@@ -127,7 +127,7 @@ class SystemPreferences final
+@@ -130,7 +130,7 @@ class SystemPreferences final
    // are running tests on a Mojave machine
    v8::Local<v8::Value> GetEffectiveAppearance(v8::Isolate* isolate);
  
@@ -1400,7 +1590,7 @@ index b36c362848..92471feb87 100644
    // ui::NativeThemeObserver:
    void OnNativeThemeUpdated(ui::NativeTheme* theme) override;
  #endif
-@@ -159,7 +159,7 @@ class SystemPreferences final
+@@ -171,13 +171,13 @@ class SystemPreferences final
    base::CallbackListSubscription hwnd_subscription_;
    base::CallbackListSubscription accent_color_subscription_;
  #endif
@@ -1409,11 +1599,18 @@ index b36c362848..92471feb87 100644
    void OnNativeThemeUpdatedOnUI();
  
    raw_ptr<ui::NativeTheme> ui_theme_;
+   std::string current_accent_color_;
+ #endif
+-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
+   gin::WeakCellFactory<SystemPreferences> weak_factory_{this};
+ #endif
+ };
 diff --git a/electron/shell/browser/api/electron_api_web_contents.cc b/electron/shell/browser/api/electron_api_web_contents.cc
-index 72a362608e..22f7b72cc5 100644
+index cf890f7488..b8a0652538 100644
 --- a/electron/shell/browser/api/electron_api_web_contents.cc
 +++ b/electron/shell/browser/api/electron_api_web_contents.cc
-@@ -195,11 +195,11 @@
+@@ -201,11 +201,11 @@
  #include "ui/base/cocoa/defaults_utils.h"
  #endif
  
@@ -1427,7 +1624,7 @@ index 72a362608e..22f7b72cc5 100644
  #include "ui/aura/client/focus_client.h"
  #include "ui/aura/window.h"
  #include "ui/gfx/font_render_params.h"
-@@ -230,7 +230,7 @@
+@@ -238,7 +238,7 @@
  #include "content/public/browser/plugin_service.h"
  #endif
  
@@ -1436,7 +1633,7 @@ index 72a362608e..22f7b72cc5 100644
  #include "chrome/browser/hang_monitor/hang_crash_dump.h"  // nogncheck
  #endif
  
-@@ -665,7 +665,7 @@ std::optional<base::TimeDelta> GetCursorBlinkInterval() {
+@@ -788,7 +788,7 @@ std::optional<base::TimeDelta> GetCursorBlinkInterval() {
        ui::TextInsertionCaretBlinkPeriodFromDefaults());
    if (system_value)
      return *system_value;
@@ -1445,7 +1642,7 @@ index 72a362608e..22f7b72cc5 100644
    if (auto* native_theme = ui::NativeTheme::GetInstanceForNativeUi())
      return native_theme->caret_blink_interval();
  #elif BUILDFLAG(IS_WIN)
-@@ -1097,7 +1097,7 @@ void WebContents::InitWithSessionAndOptions(
+@@ -1227,7 +1227,7 @@ void WebContents::InitWithSessionAndOptions(
    accept_languages.pop_back();
    prefs->accept_languages = accept_languages;
  
@@ -1454,15 +1651,8 @@ index 72a362608e..22f7b72cc5 100644
    // Update font settings.
    static const gfx::FontRenderParams params(
        gfx::GetFontRenderParams(gfx::FontRenderParamsQuery(), nullptr));
-@@ -3493,13 +3493,13 @@ void WebContents::ForcefullyCrashRenderer() {
- 
-   content::RenderProcessHost* rph = rwh->GetProcess();
-   if (rph) {
--#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
-+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_BSD)
-     // A generic |CrashDumpHungChildProcess()| is not implemented for Linux.
-     // Instead we send an explicit IPC to crash on the renderer's IO thread.
-     rph->ForceCrash();
+@@ -3788,7 +3788,7 @@ void WebContents::ForcefullyCrashRenderer() {
+     rph->CrashHungProcess();
  #else
      // Try to generate a crash report for the hung process.
 -#if !IS_MAS_BUILD()
@@ -1470,7 +1660,7 @@ index 72a362608e..22f7b72cc5 100644
      CrashDumpHungChildProcess(rph->GetProcess().Handle());
  #endif
      rph->Shutdown(content::RESULT_CODE_HUNG);
-@@ -4140,7 +4140,7 @@ void WebContents::CopyImageAt(int x, int y) {
+@@ -4512,7 +4512,7 @@ void WebContents::CopyImageAt(int x, int y) {
  void WebContents::Focus() {
    // Focusing on WebContents does not automatically focus the window on macOS
    // and Linux, do it manually to match the behavior on Windows.
@@ -1479,7 +1669,7 @@ index 72a362608e..22f7b72cc5 100644
    if (owner_window())
      owner_window()->Focus(true);
  #endif
-@@ -5155,7 +5155,7 @@ ui::ImageModel WebContents::GetDevToolsWindowIcon() {
+@@ -5685,7 +5685,7 @@ ui::ImageModel WebContents::GetDevToolsWindowIcon() {
  }
  #endif
  
@@ -1489,10 +1679,10 @@ index 72a362608e..22f7b72cc5 100644
                                             std::string* class_name) {
    *class_name = Browser::Get()->GetName();
 diff --git a/electron/shell/browser/api/electron_api_web_contents.h b/electron/shell/browser/api/electron_api_web_contents.h
-index d01e8658b3..8d5d686184 100644
+index 37c5ec256c..9a4ec2eae6 100644
 --- a/electron/shell/browser/api/electron_api_web_contents.h
 +++ b/electron/shell/browser/api/electron_api_web_contents.h
-@@ -813,7 +813,7 @@ class WebContents final : public ExclusiveAccessContext,
+@@ -855,7 +855,7 @@ class WebContents final : public ExclusiveAccessContext,
  #if defined(TOOLKIT_VIEWS) && !BUILDFLAG(IS_MAC)
    ui::ImageModel GetDevToolsWindowIcon() override;
  #endif
@@ -1501,33 +1691,55 @@ index d01e8658b3..8d5d686184 100644
    void GetDevToolsWindowWMClass(std::string* name,
                                  std::string* class_name) override;
  #endif
-diff --git a/electron/shell/browser/api/process_metric.h b/electron/shell/browser/api/process_metric.h
-index 07978f1c38..6ee1cfe830 100644
---- a/electron/shell/browser/api/process_metric.h
-+++ b/electron/shell/browser/api/process_metric.h
-@@ -14,7 +14,7 @@
+diff --git a/electron/shell/browser/api/process_metric.cc b/electron/shell/browser/api/process_metric.cc
+index e06c999e11..6ecd61911a 100644
+--- a/electron/shell/browser/api/process_metric.cc
++++ b/electron/shell/browser/api/process_metric.cc
+@@ -8,7 +8,7 @@
+ #include <optional>
+ #include <utility>
  
- namespace electron {
+-#if BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
+ #include "base/files/file_util.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/string_split.h"
+@@ -176,7 +176,7 @@ bool ProcessMetric::IsSandboxed() const {
+ #endif
+ }
  
--#if !BUILDFLAG(IS_LINUX)
-+#if !BUILDFLAG(IS_LINUX) && !BUILDFLAG(IS_BSD)
- struct ProcessMemoryInfo {
-   size_t working_set_size = 0;
-   size_t peak_working_set_size = 0;
-@@ -48,7 +48,7 @@ struct ProcessMetric {
-                 const std::string& name = std::string());
-   ~ProcessMetric();
+-#elif BUILDFLAG(IS_LINUX)
++#elif BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
  
--#if !BUILDFLAG(IS_LINUX)
-+#if !BUILDFLAG(IS_LINUX) && !BUILDFLAG(IS_BSD)
-   ProcessMemoryInfo GetMemoryInfo() const;
+ ProcessMemoryInfo ProcessMetric::GetMemoryInfo() const {
+   ProcessMemoryInfo result;
+diff --git a/electron/shell/browser/app_package.cc b/electron/shell/browser/app_package.cc
+index 8c977ab6a5..8fca185b6f 100644
+--- a/electron/shell/browser/app_package.cc
++++ b/electron/shell/browser/app_package.cc
+@@ -23,7 +23,7 @@
+ #include "third_party/icu/source/common/unicode/normalizer2.h"
+ #include "third_party/icu/source/common/unicode/uchar.h"
+ 
+-#if BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
+ #include "base/environment.h"
  #endif
  
+@@ -72,7 +72,7 @@ void Apply(const base::DictValue& manifest) {
+   } else if (const std::string* name = manifest.FindString("name")) {
+     browser->SetName(Trimmed(*name));
+   }
+-#if BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
+   const std::string* desktop_name = manifest.FindString("desktopName");
+   base::Environment::Create()->SetVar(
+       "CHROME_DESKTOP",
 diff --git a/electron/shell/browser/browser.cc b/electron/shell/browser/browser.cc
-index b4f02918a0..11f1b746ad 100644
+index e1b932dd61..e98c3fa502 100644
 --- a/electron/shell/browser/browser.cc
 +++ b/electron/shell/browser/browser.cc
-@@ -105,7 +105,7 @@ bool Browser::IsValidProtocolScheme(const std::string& scheme) {
+@@ -108,7 +108,7 @@ bool Browser::IsValidProtocolScheme(const std::string& scheme) {
    return true;
  }
  
@@ -1537,10 +1749,10 @@ index b4f02918a0..11f1b746ad 100644
    // Focus on the first visible window.
    for (auto* const window : WindowList::GetWindows()) {
 diff --git a/electron/shell/browser/browser_linux.cc b/electron/shell/browser/browser_linux.cc
-index b11b97c809..8289ce2a09 100644
+index c1cb95731d..c0ac42a603 100644
 --- a/electron/shell/browser/browser_linux.cc
 +++ b/electron/shell/browser/browser_linux.cc
-@@ -9,7 +9,7 @@
+@@ -8,7 +8,7 @@
  
  #include <string_view>
  
@@ -1550,10 +1762,10 @@ index b11b97c809..8289ce2a09 100644
  #include <gio/gio.h>
  #include <gtk/gtk.h>
 diff --git a/electron/shell/browser/browser_process_impl.cc b/electron/shell/browser/browser_process_impl.cc
-index 8660a683a2..f0866b2dc6 100644
+index 14ec6e915e..984f2f7353 100644
 --- a/electron/shell/browser/browser_process_impl.cc
 +++ b/electron/shell/browser/browser_process_impl.cc
-@@ -51,7 +51,7 @@
+@@ -56,7 +56,7 @@
  #include "chrome/browser/printing/print_job_manager.h"
  #endif
  
@@ -1562,7 +1774,7 @@ index 8660a683a2..f0866b2dc6 100644
  #include "chrome/browser/browser_features.h"
  #include "components/os_crypt/async/browser/freedesktop_secret_key_provider.h"
  #include "components/os_crypt/async/browser/secret_portal_key_provider.h"
-@@ -150,7 +150,7 @@ void BrowserProcessImpl::PostEarlyInitialization() {
+@@ -155,7 +155,7 @@ void BrowserProcessImpl::PostEarlyInitialization() {
    OSCrypt::RegisterLocalPrefs(pref_registry.get());
  #endif
  
@@ -1571,7 +1783,7 @@ index 8660a683a2..f0866b2dc6 100644
    os_crypt_async::SecretPortalKeyProvider::RegisterLocalPrefs(
        pref_registry.get());
  #endif
-@@ -407,7 +407,7 @@ electron::ResolveProxyHelper* BrowserProcessImpl::GetResolveProxyHelper() {
+@@ -428,7 +428,7 @@ electron::ResolveProxyHelper* BrowserProcessImpl::GetResolveProxyHelper() {
    return resolve_proxy_helper_.get();
  }
  
@@ -1580,7 +1792,7 @@ index 8660a683a2..f0866b2dc6 100644
  void BrowserProcessImpl::SetLinuxStorageBackend(
      os_crypt::SelectedLinuxBackend selected_backend) {
    switch (selected_backend) {
-@@ -430,7 +430,7 @@ void BrowserProcessImpl::SetLinuxStorageBackend(
+@@ -451,7 +451,7 @@ void BrowserProcessImpl::SetLinuxStorageBackend(
        NOTREACHED();
    }
  }
@@ -1589,7 +1801,7 @@ index 8660a683a2..f0866b2dc6 100644
  
  void BrowserProcessImpl::SetApplicationLocale(const std::string& locale) {
    locale_ = locale;
-@@ -482,7 +482,7 @@ void BrowserProcessImpl::CreateOSCryptAsync() {
+@@ -503,7 +503,7 @@ void BrowserProcessImpl::CreateOSCryptAsync() {
        std::make_unique<os_crypt_async::DPAPIKeyProvider>(local_state()));
  #endif  // BUILDFLAG(IS_WIN)
  
@@ -1598,7 +1810,7 @@ index 8660a683a2..f0866b2dc6 100644
    base::CommandLine* cmd_line = base::CommandLine::ForCurrentProcess();
    const auto password_store =
        cmd_line->GetSwitchValueASCII(password_manager::kPasswordStore);
-@@ -510,7 +510,7 @@ void BrowserProcessImpl::CreateOSCryptAsync() {
+@@ -531,7 +531,7 @@ void BrowserProcessImpl::CreateOSCryptAsync() {
        std::make_unique<os_crypt_async::FreedesktopSecretKeyProvider>(
            password_store, electron::GetApplicationName(), freedesktop_config,
            nullptr));
@@ -1608,10 +1820,10 @@ index 8660a683a2..f0866b2dc6 100644
  #if BUILDFLAG(IS_POSIX) && !BUILDFLAG(IS_MAC)
    // On other POSIX systems, this is the only key provider. On Linux, it is used
 diff --git a/electron/shell/browser/browser_process_impl.h b/electron/shell/browser/browser_process_impl.h
-index 0b7daef173..0921daf6df 100644
+index 15c78d071d..f056b6f6b2 100644
 --- a/electron/shell/browser/browser_process_impl.h
 +++ b/electron/shell/browser/browser_process_impl.h
-@@ -22,7 +22,7 @@
+@@ -21,7 +21,7 @@
  #include "shell/browser/net/system_network_context_manager.h"
  #include "ui/base/unowned_user_data/unowned_user_data_host.h"
  
@@ -1629,7 +1841,7 @@ index 0b7daef173..0921daf6df 100644
    void SetLinuxStorageBackend(os_crypt::SelectedLinuxBackend selected_backend);
    [[nodiscard]] const std::string& linux_storage_backend() const {
      return selected_linux_storage_backend_;
-@@ -161,7 +161,7 @@ class BrowserProcessImpl : public BrowserProcess {
+@@ -163,7 +163,7 @@ class BrowserProcessImpl : public BrowserProcess {
    std::unique_ptr<PrefService> local_state_;
    std::string locale_;
    std::string system_locale_;
@@ -1639,10 +1851,10 @@ index 0b7daef173..0921daf6df 100644
  #endif
    embedder_support::OriginTrialsSettingsStorage origin_trials_settings_storage_;
 diff --git a/electron/shell/browser/electron_browser_main_parts.cc b/electron/shell/browser/electron_browser_main_parts.cc
-index 1dd9f50830..556b11d8cf 100644
+index f134f80946..d3e811fed0 100644
 --- a/electron/shell/browser/electron_browser_main_parts.cc
 +++ b/electron/shell/browser/electron_browser_main_parts.cc
-@@ -79,7 +79,7 @@
+@@ -78,7 +78,7 @@
  #include "ui/wm/core/wm_state.h"
  #endif
  
@@ -1651,7 +1863,7 @@ index 1dd9f50830..556b11d8cf 100644
  #include <dlfcn.h>
  
  #include "base/environment.h"
-@@ -140,7 +140,7 @@ namespace electron {
+@@ -139,7 +139,7 @@ namespace electron {
  
  namespace {
  
@@ -1660,7 +1872,7 @@ index 1dd9f50830..556b11d8cf 100644
  // The display server connection or the session bus is gone: exit like
  // Chrome's SessionEnding(), with an off-thread watchdog that crashes us if
  // exiting hangs on the dead connection.
-@@ -212,13 +212,17 @@ ElectronBrowserMainParts::ElectronBrowserMainParts()
+@@ -211,13 +211,17 @@ ElectronBrowserMainParts::ElectronBrowserMainParts()
    self_ = this;
  }
  
@@ -1679,7 +1891,7 @@ index 1dd9f50830..556b11d8cf 100644
    return lib ? dlsym(lib, name) : nullptr;
  }
  
-@@ -249,10 +253,10 @@ std::vector<std::optional<std::string>> SnapshotFontConfigEnv() {
+@@ -248,10 +252,10 @@ std::vector<std::optional<std::string>> SnapshotFontConfigEnv() {
  }
  
  }  // namespace
@@ -1692,7 +1904,7 @@ index 1dd9f50830..556b11d8cf 100644
    JoinSystemFontConfigInit();
  #endif
  }
-@@ -332,7 +336,7 @@ void ElectronBrowserMainParts::PostEarlyInitialization() {
+@@ -331,7 +335,7 @@ void ElectronBrowserMainParts::PostEarlyInitialization() {
  
    node_bindings_->Initialize(isolate, context);
  
@@ -1701,7 +1913,7 @@ index 1dd9f50830..556b11d8cf 100644
    // Runs during Node.js environment creation and is joined before any app
    // code can run, so nothing else touches FontConfig or the environment.
    const auto fontconfig_env = SnapshotFontConfigEnv();
-@@ -368,7 +372,7 @@ void ElectronBrowserMainParts::PostEarlyInitialization() {
+@@ -385,7 +389,7 @@ void ElectronBrowserMainParts::PostEarlyInitialization() {
    // Wrap the uv loop with global env.
    node_bindings_->set_uv_env(node_env_.get());
  
@@ -1710,7 +1922,7 @@ index 1dd9f50830..556b11d8cf 100644
    JoinSystemFontConfigInit();
  #endif
  
-@@ -378,7 +382,7 @@ void ElectronBrowserMainParts::PostEarlyInitialization() {
+@@ -395,7 +399,7 @@ void ElectronBrowserMainParts::PostEarlyInitialization() {
    // Wait for app
    node_bindings_->JoinAppCode();
  
@@ -1719,7 +1931,7 @@ index 1dd9f50830..556b11d8cf 100644
    // Reload if the app's main script changed the FontConfig environment.
    if (fontconfig_env != SnapshotFontConfigEnv()) {
      if (auto fc_reinit = reinterpret_cast<int (*)()>(
-@@ -443,7 +447,7 @@ int ElectronBrowserMainParts::PreCreateThreads() {
+@@ -460,7 +464,7 @@ int ElectronBrowserMainParts::PreCreateThreads() {
    // happen before the ResourceBundle is loaded
    if (locale.empty())
      l10n_util::OverrideLocaleWithCocoaLocale();
@@ -1728,7 +1940,7 @@ index 1dd9f50830..556b11d8cf 100644
    // l10n_util::GetApplicationLocaleInternal uses g_get_language_names(),
    // which keys off of getenv("LC_ALL").
    // We must set this env first to make ui::ResourceBundle accept the custom
-@@ -472,7 +476,7 @@ int ElectronBrowserMainParts::PreCreateThreads() {
+@@ -489,7 +493,7 @@ int ElectronBrowserMainParts::PreCreateThreads() {
    ElectronBrowserClient::SetApplicationLocale(app_locale);
    fake_browser_process_->SetApplicationLocale(app_locale);
  
@@ -1737,7 +1949,7 @@ index 1dd9f50830..556b11d8cf 100644
    // Reset to the original LC_ALL since we should not be changing it.
    if (!locale.empty()) {
      if (lc_all)
-@@ -528,7 +532,7 @@ void ElectronBrowserMainParts::PostDestroyThreads() {
+@@ -546,7 +550,7 @@ void ElectronBrowserMainParts::PostDestroyThreads() {
  }
  
  void ElectronBrowserMainParts::ToolkitInitialized() {
@@ -1746,7 +1958,7 @@ index 1dd9f50830..556b11d8cf 100644
    // GTK3's gtk_init() probes the display for OpenGL and loads the GL driver
    // into this process; nothing here uses GdkGLContext. GDK_GL is read once at
    // init and only by GTK3 (GTK4 renders with GL itself and ignores it).
-@@ -579,14 +583,14 @@ void ElectronBrowserMainParts::ToolkitInitialized() {
+@@ -597,14 +601,14 @@ void ElectronBrowserMainParts::ToolkitInitialized() {
  #endif
  }
  
@@ -1763,7 +1975,7 @@ index 1dd9f50830..556b11d8cf 100644
  
  int ElectronBrowserMainParts::PreMainMessageLoopRun() {
    // Run user's main script before most things get initialized, so we can have
-@@ -659,19 +663,23 @@ void ElectronBrowserMainParts::WillRunMainMessageLoop(
+@@ -677,19 +681,23 @@ void ElectronBrowserMainParts::WillRunMainMessageLoop(
  }
  
  void ElectronBrowserMainParts::PostCreateMainMessageLoop() {
@@ -1789,7 +2001,7 @@ index 1dd9f50830..556b11d8cf 100644
    // Set up crypt config. This needs to be done before anything starts the
    // network service, as the raw encryption key needs to be shared with the
    // network service for encrypted cookie storage.
-@@ -751,7 +759,7 @@ void ElectronBrowserMainParts::PostMainMessageLoopRun() {
+@@ -769,7 +777,7 @@ void ElectronBrowserMainParts::PostMainMessageLoopRun() {
    fake_browser_process_->PostMainMessageLoopRun();
    content::DevToolsAgentHost::StopRemoteDebuggingPipeHandler();
  
@@ -1799,7 +2011,7 @@ index 1dd9f50830..556b11d8cf 100644
  #endif
  }
 diff --git a/electron/shell/browser/electron_browser_main_parts.h b/electron/shell/browser/electron_browser_main_parts.h
-index 1ecdf8fae2..d3a9efd7d2 100644
+index 3ff1bcd0a9..e28d5d2011 100644
 --- a/electron/shell/browser/electron_browser_main_parts.h
 +++ b/electron/shell/browser/electron_browser_main_parts.h
 @@ -144,7 +144,7 @@ class ElectronBrowserMainParts : public content::BrowserMainParts {
@@ -1812,10 +2024,10 @@ index 1ecdf8fae2..d3a9efd7d2 100644
  
    base::PlatformThreadHandle system_fontconfig_thread_;
 diff --git a/electron/shell/browser/electron_browser_main_parts_posix.cc b/electron/shell/browser/electron_browser_main_parts_posix.cc
-index e25db80c80..2a3a0e9480 100644
+index 802da2a674..cfa6db32aa 100644
 --- a/electron/shell/browser/electron_browser_main_parts_posix.cc
 +++ b/electron/shell/browser/electron_browser_main_parts_posix.cc
-@@ -191,12 +191,16 @@ void ElectronBrowserMainParts::InstallShutdownSignalHandlers(
+@@ -189,12 +189,16 @@ void ElectronBrowserMainParts::InstallShutdownSignalHandlers(
    g_pipe_pid = getpid();
    g_shutdown_pipe_read_fd = pipefd[0];
    g_shutdown_pipe_write_fd = pipefd[1];
@@ -1848,18 +2060,27 @@ index 696638e9d1..9267d67f17 100644
      NOTREACHED();
    }
 diff --git a/electron/shell/browser/feature_list.cc b/electron/shell/browser/feature_list.cc
-index 2b59083153..4e692fff42 100644
+index a3a3be0787..93cc5abd1a 100644
 --- a/electron/shell/browser/feature_list.cc
 +++ b/electron/shell/browser/feature_list.cc
-@@ -32,7 +32,7 @@
+@@ -31,7 +31,7 @@
  #include "pdf/pdf_features.h"
  #endif
  
 -#if BUILDFLAG(IS_LINUX)
 +#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
  #include "printing/printing_features.h"
+ #include "ui/base/ui_base_features.h"
+ #endif
+@@ -105,7 +105,7 @@ void InitializeFeatureList() {
+       std::string(",") + chrome_pdf::features::kPdfUseShowSaveFilePicker.name;
  #endif
  
+-#if BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
+   // Without this, globalShortcut is a silent no-op on GNOME Wayland (the
+   // ozone factory returns no listener there). Chromium keeps it off due to
+   // https://gitlab.gnome.org/GNOME/xdg-desktop-portal-gnome/-/issues/185,
 diff --git a/electron/shell/browser/linux/x11_util.cc b/electron/shell/browser/linux/x11_util.cc
 index e58c8fe4c8..e770ccbc4c 100644
 --- a/electron/shell/browser/linux/x11_util.cc
@@ -1883,10 +2104,10 @@ index e58c8fe4c8..e770ccbc4c 100644
    return is;
  #else
 diff --git a/electron/shell/browser/native_window.cc b/electron/shell/browser/native_window.cc
-index 57f40d0052..85d9363d83 100644
+index d0a7e290b3..ffa2b17508 100644
 --- a/electron/shell/browser/native_window.cc
 +++ b/electron/shell/browser/native_window.cc
-@@ -45,7 +45,7 @@
+@@ -43,7 +43,7 @@
  
  #if BUILDFLAG(IS_WIN)
  #include "shell/browser/ui/views/frameless_view.h"
@@ -1895,7 +2116,7 @@ index 57f40d0052..85d9363d83 100644
  #include "shell/browser/ui/views/electron_frame_view_linux.h"
  #endif
  
-@@ -238,7 +238,7 @@ void NativeWindow::InitFromOptions(const gin_helper::Dictionary& options) {
+@@ -236,7 +236,7 @@ void NativeWindow::InitFromOptions(const gin_helper::Dictionary& options) {
    } else if (bool center; options.Get(options::kCenter, &center) && center) {
      Center();
    }
@@ -1905,10 +2126,10 @@ index 57f40d0052..85d9363d83 100644
      SetClosable(val);
  #endif
 diff --git a/electron/shell/browser/native_window_views.cc b/electron/shell/browser/native_window_views.cc
-index 39b8dca2df..d30122f8ea 100644
+index acf0ecc1c7..2d850d8ac8 100644
 --- a/electron/shell/browser/native_window_views.cc
 +++ b/electron/shell/browser/native_window_views.cc
-@@ -58,7 +58,7 @@
+@@ -55,7 +55,7 @@
  #include "ui/views/window/non_client_view.h"
  #include "ui/wm/core/window_util.h"
  
@@ -2210,7 +2431,7 @@ index 6def0d75a1..9653a736f0 100644
  #endif
  
 diff --git a/electron/shell/browser/osr/osr_host_display_client.cc b/electron/shell/browser/osr/osr_host_display_client.cc
-index 9464358174..6c9275319b 100644
+index 1f71272e02..024615ddb5 100644
 --- a/electron/shell/browser/osr/osr_host_display_client.cc
 +++ b/electron/shell/browser/osr/osr_host_display_client.cc
 @@ -102,7 +102,7 @@ void OffScreenHostDisplayClient::CreateLayeredWindowUpdater(
@@ -2223,10 +2444,10 @@ index 9464358174..6c9275319b 100644
      const gfx::Size& size) {}
  #endif
 diff --git a/electron/shell/browser/osr/osr_host_display_client.h b/electron/shell/browser/osr/osr_host_display_client.h
-index 274bc5caf9..84103c974e 100644
+index b3a78807ee..c25584169b 100644
 --- a/electron/shell/browser/osr/osr_host_display_client.h
 +++ b/electron/shell/browser/osr/osr_host_display_client.h
-@@ -74,7 +74,7 @@ class OffScreenHostDisplayClient : public viz::HostDisplayClient {
+@@ -70,7 +70,7 @@ class OffScreenHostDisplayClient : public viz::HostDisplayClient {
        mojo::PendingReceiver<viz::mojom::LayeredWindowUpdater> receiver)
        override;
  
@@ -2236,10 +2457,10 @@ index 274bc5caf9..84103c974e 100644
  #endif
  
 diff --git a/electron/shell/browser/osr/osr_paint_event.h b/electron/shell/browser/osr/osr_paint_event.h
-index b3e37a6a16..9398e96ba3 100644
+index 41d660831a..4630bfba81 100644
 --- a/electron/shell/browser/osr/osr_paint_event.h
 +++ b/electron/shell/browser/osr/osr_paint_event.h
-@@ -99,7 +99,7 @@ struct OffscreenSharedTextureValue {
+@@ -107,7 +107,7 @@ struct OffscreenSharedTextureValue {
    // On Windows it is a HANDLE to the shared D3D11 texture.
    // On macOS it is a IOSurface* to the shared IOSurface.
    uintptr_t shared_texture_handle;
@@ -2249,10 +2470,10 @@ index b3e37a6a16..9398e96ba3 100644
    uint64_t modifier;
    bool supports_zero_copy_webgpu_import;
 diff --git a/electron/shell/browser/osr/osr_video_consumer.cc b/electron/shell/browser/osr/osr_video_consumer.cc
-index cf1afd92f4..2a9fcf2be0 100644
+index 9c293cb4b8..f8da17e7ed 100644
 --- a/electron/shell/browser/osr/osr_video_consumer.cc
 +++ b/electron/shell/browser/osr/osr_video_consumer.cc
-@@ -49,7 +49,7 @@ bool IsPlatformSharedTextureHandle(const gfx::GpuMemoryBufferHandle& handle) {
+@@ -48,7 +48,7 @@ bool IsPlatformSharedTextureHandle(const gfx::GpuMemoryBufferHandle& handle) {
    return handle.type == gfx::DXGI_SHARED_HANDLE;
  #elif BUILDFLAG(IS_APPLE)
    return handle.type == gfx::IO_SURFACE_BUFFER;
@@ -2261,7 +2482,7 @@ index cf1afd92f4..2a9fcf2be0 100644
    return handle.type == gfx::NATIVE_PIXMAP;
  #else
    return false;
-@@ -160,7 +160,7 @@ void OffScreenVideoConsumer::OnFrameCaptured(
+@@ -159,7 +159,7 @@ void OffScreenVideoConsumer::OnFrameCaptured(
  #elif BUILDFLAG(IS_APPLE)
      texture.shared_texture_handle =
          reinterpret_cast<uintptr_t>(gmb_handle.io_surface().get());
@@ -2318,20 +2539,20 @@ index ab9b6b62c8..67b13ad3a8 100644
  
  int LaunchProgram(const StringVector& relauncher_args,
 diff --git a/electron/shell/browser/ui/inspectable_web_contents.cc b/electron/shell/browser/ui/inspectable_web_contents.cc
-index 4661300d87..d5fb0922e9 100644
+index 225482034f..45087fe660 100644
 --- a/electron/shell/browser/ui/inspectable_web_contents.cc
 +++ b/electron/shell/browser/ui/inspectable_web_contents.cc
-@@ -621,7 +621,7 @@ void InspectableWebContents::LoadCompleted() {
-           dock_state_ = "right";
-         }
+@@ -476,7 +476,7 @@ void InspectableWebContents::ShowDevTools(bool activate) {
+         dock_state_ = "right";
        }
+     }
 -#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
 +#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_BSD)
-       auto* api_web_contents = api::WebContents::From(GetWebContents());
-       if (api_web_contents) {
-         auto* win =
+     auto* api_web_contents = api::WebContents::From(GetWebContents());
+     if (api_web_contents) {
+       auto* win =
 diff --git a/electron/shell/browser/ui/inspectable_web_contents_view.cc b/electron/shell/browser/ui/inspectable_web_contents_view.cc
-index 11967b16c0..695e3dfe41 100644
+index 8583273200..7ae4f50c0f 100644
 --- a/electron/shell/browser/ui/inspectable_web_contents_view.cc
 +++ b/electron/shell/browser/ui/inspectable_web_contents_view.cc
 @@ -237,7 +237,7 @@ void InspectableWebContentsView::SetIsDocked(bool docked, bool activate) {
@@ -2383,10 +2604,10 @@ index 526ecc27ac..67a00caa4d 100644
  #endif
    std::unique_ptr<views::FrameView> CreateDefaultFrameView(
 diff --git a/electron/shell/browser/ui/views/menu_bar.cc b/electron/shell/browser/ui/views/menu_bar.cc
-index bef46f0fd6..e5487081ec 100644
+index 7c22aead7c..8b5b51fce9 100644
 --- a/electron/shell/browser/ui/views/menu_bar.cc
 +++ b/electron/shell/browser/ui/views/menu_bar.cc
-@@ -16,7 +16,7 @@
+@@ -19,7 +19,7 @@
  #include "ui/views/background.h"
  #include "ui/views/layout/box_layout.h"
  
@@ -2395,7 +2616,7 @@ index bef46f0fd6..e5487081ec 100644
  #include "shell/browser/ui/gtk_util.h"
  #include "ui/gtk/gtk_util.h"  // nogncheck
  #endif
-@@ -214,7 +214,7 @@ void MenuBar::ViewHierarchyChanged(
+@@ -217,7 +217,7 @@ void MenuBar::ViewHierarchyChanged(
  
  void MenuBar::RefreshColorCache(const ui::NativeTheme* theme) {
    if (theme) {
@@ -2404,7 +2625,7 @@ index bef46f0fd6..e5487081ec 100644
      if (gtk_util::IsGtkAvailable()) {
        background_color_ = gtk::GetBgColor("GtkMenuBar#menubar");
        enabled_color_ =
-@@ -250,7 +250,7 @@ void MenuBar::RebuildChildren() {
+@@ -253,7 +253,7 @@ void MenuBar::RebuildChildren() {
  }
  
  void MenuBar::UpdateViewColors() {
@@ -2413,7 +2634,7 @@ index bef46f0fd6..e5487081ec 100644
    // set menubar background color
    SetBackground(views::CreateSolidBackground(background_color_));
  #endif
-@@ -258,7 +258,7 @@ void MenuBar::UpdateViewColors() {
+@@ -261,7 +261,7 @@ void MenuBar::UpdateViewColors() {
    // set child colors
    if (menu_model_ == nullptr)
      return;
@@ -2423,10 +2644,10 @@ index bef46f0fd6..e5487081ec 100644
        window_->IsFocused() ? enabled_color_ : disabled_color_;
    for (views::View* child : GetChildrenInZOrder()) {
 diff --git a/electron/shell/browser/ui/views/menu_bar.h b/electron/shell/browser/ui/views/menu_bar.h
-index a9ecef470c..c1c4b41738 100644
+index 4ae2f98af3..64d0e02cf0 100644
 --- a/electron/shell/browser/ui/views/menu_bar.h
 +++ b/electron/shell/browser/ui/views/menu_bar.h
-@@ -81,7 +81,7 @@ class MenuBar : public views::AccessiblePaneView,
+@@ -82,7 +82,7 @@ class MenuBar : public views::AccessiblePaneView,
    View* FindAccelChild(char16_t key);
  
    SkColor background_color_;
@@ -2436,10 +2657,10 @@ index a9ecef470c..c1c4b41738 100644
    SkColor disabled_color_;
  #endif
 diff --git a/electron/shell/browser/ui/views/submenu_button.cc b/electron/shell/browser/ui/views/submenu_button.cc
-index 02eb5afd43..f9f49b466f 100644
+index f8a7318d6b..e41ad6ea15 100644
 --- a/electron/shell/browser/ui/views/submenu_button.cc
 +++ b/electron/shell/browser/ui/views/submenu_button.cc
-@@ -23,7 +23,7 @@ SubmenuButton::SubmenuButton(PressedCallback callback,
+@@ -24,7 +24,7 @@ SubmenuButton::SubmenuButton(PressedCallback callback,
                               const SkColor& background_color)
      : views::MenuButton(std::move(callback), gfx::RemoveAccelerator(title)),
        background_color_(background_color) {
@@ -2449,23 +2670,23 @@ index 02eb5afd43..f9f49b466f 100644
    SetBorder(CreateDefaultBorder());
  #endif
 diff --git a/electron/shell/common/api/electron_api_native_image.cc b/electron/shell/common/api/electron_api_native_image.cc
-index 71105a21b4..b12dd9dac1 100644
+index 5af6b8835b..6a9f745b80 100644
 --- a/electron/shell/common/api/electron_api_native_image.cc
 +++ b/electron/shell/common/api/electron_api_native_image.cc
-@@ -676,7 +676,7 @@ void Initialize(v8::Local<v8::Object> exports,
-   native_image.SetMethod("createFromNamedImage",
-                          &NativeImage::CreateFromNamedImage);
-   native_image.SetMethod("createMenuSymbol", &NativeImage::CreateMenuSymbol);
+@@ -675,7 +675,7 @@ void Initialize(v8::Local<v8::Object> exports,
+   native_image.SetMethod<&NativeImage::CreateFromNamedImage>(
+       "createFromNamedImage");
+   native_image.SetMethod<&NativeImage::CreateMenuSymbol>("createMenuSymbol");
 -#if !BUILDFLAG(IS_LINUX)
 +#if !BUILDFLAG(IS_LINUX) && !BUILDFLAG(IS_BSD)
-   native_image.SetMethod("createThumbnailFromPath",
-                          &NativeImage::CreateThumbnailFromPath);
+   native_image.SetMethod<&NativeImage::CreateThumbnailFromPath>(
+       "createThumbnailFromPath");
  #endif
 diff --git a/electron/shell/common/api/electron_api_native_image.h b/electron/shell/common/api/electron_api_native_image.h
-index 8d547c40d8..627cec3d3a 100644
+index 26b139217f..94d28304b7 100644
 --- a/electron/shell/common/api/electron_api_native_image.h
 +++ b/electron/shell/common/api/electron_api_native_image.h
-@@ -73,7 +73,7 @@ class NativeImage final : public gin::Wrappable<NativeImage> {
+@@ -72,7 +72,7 @@ class NativeImage final : public gin::Wrappable<NativeImage> {
    static NativeImage* CreateFromNamedImage(gin::Arguments* args,
                                             std::string name);
    static NativeImage* CreateMenuSymbol(gin::Arguments* args, std::string name);
@@ -2475,10 +2696,10 @@ index 8d547c40d8..627cec3d3a 100644
        v8::Isolate* isolate,
        const base::FilePath& path,
 diff --git a/electron/shell/common/api/electron_api_shared_texture.cc b/electron/shell/common/api/electron_api_shared_texture.cc
-index 76fe5ba360..e3176febe0 100644
+index 34e5f809d7..8bac4195c0 100644
 --- a/electron/shell/common/api/electron_api_shared_texture.cc
 +++ b/electron/shell/common/api/electron_api_shared_texture.cc
-@@ -31,7 +31,7 @@
+@@ -34,7 +34,7 @@
  #include "third_party/blink/renderer/platform/graphics/gpu/shared_gpu_context.h"  // nogncheck
  #include "ui/compositor/compositor.h"
  
@@ -2487,7 +2708,7 @@ index 76fe5ba360..e3176febe0 100644
  #include "base/posix/eintr_wrapper.h"
  #include "base/strings/string_number_conversions.h"
  #endif
-@@ -607,7 +607,7 @@ struct ImportSharedTextureInfo {
+@@ -610,7 +610,7 @@ struct ImportSharedTextureInfo {
    // On macOS, it is an IOSurfaceRef, this must be a valid IOSurface at the
    // current process.
    uintptr_t io_surface = 0;
@@ -2496,7 +2717,7 @@ index 76fe5ba360..e3176febe0 100644
    // On Linux, to be implemented.
    std::vector<ImportSharedTextureInfoPlane> planes;
    uint64_t modifier = gfx::NativePixmapHandle::kNoModifier;
-@@ -677,7 +677,7 @@ struct Converter<ImportSharedTextureInfo> {
+@@ -680,7 +680,7 @@ struct Converter<ImportSharedTextureInfo> {
      GetNativeHandle("ntHandle", &out->nt_handle);
  #elif BUILDFLAG(IS_APPLE)
      GetNativeHandle("ioSurface", &out->io_surface);
@@ -2505,7 +2726,7 @@ index 76fe5ba360..e3176febe0 100644
      v8::Local<v8::Object> native_pixmap;
      if (shared_texture.Get("nativePixmap", &native_pixmap)) {
        gin::Dictionary v8_native_pixmap(isolate, native_pixmap);
-@@ -757,7 +757,7 @@ v8::Local<v8::Value> ImportSharedTexture(v8::Isolate* isolate,
+@@ -760,7 +760,7 @@ v8::Local<v8::Value> ImportSharedTexture(v8::Isolate* isolate,
    auto io_surface_scoped = base::apple::ScopedCFTypeRef<IOSurfaceRef>(
        io_surface, base::scoped_policy::RETAIN);
    gmb_handle = gfx::GpuMemoryBufferHandle(std::move(io_surface_scoped));
@@ -2515,11 +2736,11 @@ index 76fe5ba360..e3176febe0 100644
    pixmap.modifier = shared_texture.modifier;
    pixmap.supports_zero_copy_webgpu_import =
 diff --git a/electron/shell/common/api/electron_api_testing.cc b/electron/shell/common/api/electron_api_testing.cc
-index e2ac191440..6e5cd2ea83 100644
+index 687896ad76..813c3f619b 100644
 --- a/electron/shell/common/api/electron_api_testing.cc
 +++ b/electron/shell/common/api/electron_api_testing.cc
-@@ -41,7 +41,7 @@
- #include "ui/accessibility/platform/ax_platform.h"
+@@ -46,7 +46,7 @@
+ #include "v8/include/v8-wasm.h"
  #include "v8/include/v8.h"
  
 -#if BUILDFLAG(IS_LINUX)
@@ -2527,7 +2748,7 @@ index e2ac191440..6e5cd2ea83 100644
  #include <glib.h>
  #elif BUILDFLAG(IS_MAC)
  #include <CoreFoundation/CoreFoundation.h>
-@@ -296,7 +296,7 @@ struct SettleOutsideTask {
+@@ -358,7 +358,7 @@ struct SettleOutsideTask {
                                                   std::move(self->after_settle));
    }
  
@@ -2536,7 +2757,7 @@ index e2ac191440..6e5cd2ea83 100644
    static gboolean OnIdle(gpointer data) {
      Run(base::WrapUnique(static_cast<SettleOutsideTask*>(data)));
      return G_SOURCE_REMOVE;
-@@ -326,7 +326,7 @@ v8::Local<v8::Promise> SettlePromiseOutsideTask(
+@@ -388,7 +388,7 @@ v8::Local<v8::Promise> SettlePromiseOutsideTask(
    auto state = std::make_unique<SettleOutsideTask>(SettleOutsideTask{
        gin_helper::Promise<void>(isolate), std::move(after_settle)});
    v8::Local<v8::Promise> handle = state->promise.GetHandle();
@@ -2546,10 +2767,10 @@ index e2ac191440..6e5cd2ea83 100644
  #elif BUILDFLAG(IS_MAC)
    CFRunLoopTimerContext context = {0, state.release(), nullptr, nullptr,
 diff --git a/electron/shell/common/api/electron_bindings.cc b/electron/shell/common/api/electron_bindings.cc
-index 0108f74497..ec7ddacd29 100644
+index c4d253b155..ab6f1a1614 100644
 --- a/electron/shell/common/api/electron_bindings.cc
 +++ b/electron/shell/common/api/electron_bindings.cc
-@@ -185,7 +185,7 @@ v8::Local<v8::Value> ElectronBindings::GetSystemMemoryInfo(
+@@ -183,7 +183,7 @@ v8::Local<v8::Value> ElectronBindings::GetSystemMemoryInfo(
  #endif
    dict.Set("free", free.InKiB());
  
@@ -2558,7 +2779,7 @@ index 0108f74497..ec7ddacd29 100644
    dict.Set("available", mem_info.available.InKiB());
  #endif
  
-@@ -257,7 +257,7 @@ void ElectronBindings::DidReceiveMemoryDump(
+@@ -255,7 +255,7 @@ void ElectronBindings::DidReceiveMemoryDump(
      if (target_pid == dump.pid()) {
        auto dict = gin_helper::Dictionary::CreateEmpty(isolate);
        const auto& osdump = dump.os_dump();
@@ -2594,10 +2815,10 @@ index 5595bd0e5a..7bb3df1342 100644
    // it is using zygote.
    static void InitializeFromCommandLine();
 diff --git a/electron/shell/common/electron_paths.cc b/electron/shell/common/electron_paths.cc
-index 5624c805f9..665caed9f7 100644
+index fb7a808499..e17d9cf7c8 100644
 --- a/electron/shell/common/electron_paths.cc
 +++ b/electron/shell/common/electron_paths.cc
-@@ -12,7 +12,7 @@
+@@ -14,7 +14,7 @@
  #include "shell/common/platform_util.h"
  #include "shell/common/thread_restrictions.h"
  
@@ -2606,7 +2827,7 @@ index 5624c805f9..665caed9f7 100644
  #include "base/nix/xdg_util.h"
  #endif
  
-@@ -62,7 +62,7 @@ bool ElectronPathProvider(int key, base::FilePath* result) {
+@@ -64,7 +64,7 @@ bool ElectronPathProvider(int key, base::FilePath* result) {
        create_dir = true;
        break;
      }
@@ -2629,10 +2850,10 @@ index ec4f7c279c..4175310995 100644
  #endif
  
 diff --git a/electron/shell/common/gin_converters/osr_converter.cc b/electron/shell/common/gin_converters/osr_converter.cc
-index c9d87d05e1..b31a039795 100644
+index ae9b122a0a..ed90cc98e3 100644
 --- a/electron/shell/common/gin_converters/osr_converter.cc
 +++ b/electron/shell/common/gin_converters/osr_converter.cc
-@@ -12,7 +12,7 @@
+@@ -13,7 +13,7 @@
  
  #include "base/containers/to_vector.h"
  #include "base/task/single_thread_task_runner.h"
@@ -2641,7 +2862,7 @@ index c9d87d05e1..b31a039795 100644
  #include "base/strings/string_number_conversions.h"
  #endif
  #include "shell/common/gin_converters/gfx_converter.h"
-@@ -131,7 +131,7 @@ v8::Local<v8::Value> Converter<electron::OffscreenSharedTextureValue>::ToV8(
+@@ -142,7 +142,7 @@ v8::Local<v8::Value> Converter<electron::OffscreenSharedTextureValue>::ToV8(
        electron::Buffer::Copy(
            isolate, base::byte_span_from_ref(val.shared_texture_handle))
            .ToLocalChecked());
@@ -2651,10 +2872,10 @@ index c9d87d05e1..b31a039795 100644
    auto v8_planes = base::ToVector(val.planes, [isolate](const auto& plane) {
      gin::Dictionary v8_plane(isolate, v8::Object::New(isolate));
 diff --git a/electron/shell/common/gin_converters/std_converter.h b/electron/shell/common/gin_converters/std_converter.h
-index 247650b1c5..2ee6252ea9 100644
+index 52dafde741..5e82118455 100644
 --- a/electron/shell/common/gin_converters/std_converter.h
 +++ b/electron/shell/common/gin_converters/std_converter.h
-@@ -57,7 +57,7 @@ struct Converter<std::array<T, N>> {
+@@ -58,7 +58,7 @@ struct Converter<std::array<T, N>> {
    }
  };
  
@@ -2664,10 +2885,10 @@ index 247650b1c5..2ee6252ea9 100644
  struct Converter<unsigned long> {  // NOLINT(runtime/int)
    static v8::Local<v8::Value> ToV8(v8::Isolate* isolate,
 diff --git a/electron/shell/common/node_bindings.cc b/electron/shell/common/node_bindings.cc
-index 4330245ebb..eb08ccd798 100644
+index 6acf1b0a64..bdac1da145 100644
 --- a/electron/shell/common/node_bindings.cc
 +++ b/electron/shell/common/node_bindings.cc
-@@ -59,7 +59,7 @@
+@@ -60,7 +60,7 @@
  #include "third_party/electron_node/src/node_snapshot_builder.h"
  #include "v8/include/v8-statistics.h"
  
@@ -2676,7 +2897,7 @@ index 4330245ebb..eb08ccd798 100644
  #include "shell/common/crash_keys.h"
  #include "shell/common/v8_oom_diagnostics.h"
  #endif
-@@ -178,7 +178,7 @@ bool g_is_initialized = false;
+@@ -191,7 +191,7 @@ bool g_is_initialized = false;
  void V8FatalErrorCallback(const char* location, const char* message) {
    LOG(ERROR) << "Fatal error in V8: " << location << " " << message;
  
@@ -2685,7 +2906,7 @@ index 4330245ebb..eb08ccd798 100644
    electron::crash_keys::SetCrashKey("electron.v8-fatal.message", message);
    electron::crash_keys::SetCrashKey("electron.v8-fatal.location", location);
  #endif
-@@ -200,7 +200,7 @@ void V8OOMErrorCallback(const char* location, const v8::OOMDetails& details) {
+@@ -213,7 +213,7 @@ void V8OOMErrorCallback(const char* location, const v8::OOMDetails& details) {
      LOG(ERROR) << "OOM detail: " << details.detail;
    }
  
@@ -2694,7 +2915,7 @@ index 4330245ebb..eb08ccd798 100644
    // TryGetCurrent() instead of GetCurrent() to avoid FATAL if no isolate.
    v8::Isolate* isolate = v8::Isolate::TryGetCurrent();
    electron::v8_oom::RecordErrorDetails(isolate, location, details);
-@@ -656,7 +656,7 @@ void NodeBindings::Initialize(v8::Isolate* const isolate,
+@@ -694,7 +694,7 @@ void NodeBindings::Initialize(v8::Isolate* const isolate,
    TRACE_EVENT0("electron", "NodeBindings::Initialize");
    // Open node's error reporting system for browser process.
  
@@ -2810,10 +3031,10 @@ index 21e60a1e63..728479aa06 100644
  
  }  // namespace electron::v8_oom
 diff --git a/electron/shell/common/v8_util.cc b/electron/shell/common/v8_util.cc
-index 57bf10476c..5854ad746b 100644
+index 847ba70833..16e384e866 100644
 --- a/electron/shell/common/v8_util.cc
 +++ b/electron/shell/common/v8_util.cc
-@@ -30,6 +30,12 @@
+@@ -31,6 +31,12 @@
  #include "components/crash/core/app/crashpad.h"  // nogncheck
  #include "content/public/common/content_switches.h"
  #include "v8/include/v8-wasm-trap-handler-posix.h"
@@ -2826,7 +3047,7 @@ index 57bf10476c..5854ad746b 100644
  #endif
  
  namespace electron {
-@@ -340,6 +346,7 @@ void SetUpWebAssemblyTrapHandler() {
+@@ -345,6 +351,7 @@ void SetUpWebAssemblyTrapHandler() {
    // WebAssembly traps.
    v8::V8::EnableWebAssemblyTrapHandler(true);
  #elif defined(ENABLE_WEB_ASSEMBLY_TRAP_HANDLER_LINUX)
@@ -2834,7 +3055,7 @@ index 57bf10476c..5854ad746b 100644
    const bool crash_reporter_enabled =
        crash_reporter::GetHandlerSocket(nullptr, nullptr);
  
-@@ -350,7 +357,7 @@ void SetUpWebAssemblyTrapHandler() {
+@@ -355,7 +362,7 @@ void SetUpWebAssemblyTrapHandler() {
      v8::V8::EnableWebAssemblyTrapHandler(false);
      return;
    }
@@ -2844,7 +3065,7 @@ index 57bf10476c..5854ad746b 100644
        base::CommandLine::ForCurrentProcess()->HasSwitch(
            ::switches::kDisableInProcessStackTraces);
 diff --git a/electron/shell/renderer/api/electron_api_crash_reporter_renderer.cc b/electron/shell/renderer/api/electron_api_crash_reporter_renderer.cc
-index fa91f31203..6dabe22cfb 100644
+index 07716e54a1..e8e5e223d5 100644
 --- a/electron/shell/renderer/api/electron_api_crash_reporter_renderer.cc
 +++ b/electron/shell/renderer/api/electron_api_crash_reporter_renderer.cc
 @@ -6,7 +6,7 @@
@@ -2878,14 +3099,14 @@ index fa91f31203..6dabe22cfb 100644
    gin_helper::Dictionary dict{isolate, exports};
 -#if IS_MAS_BUILD()
 +#if IS_MAS_BUILD() || BUILDFLAG(IS_BSD)
-   dict.SetMethod("addExtraParameter", &SetCrashKeyStub);
-   dict.SetMethod("removeExtraParameter", &ClearCrashKeyStub);
+   dict.SetMethod<&SetCrashKeyStub>("addExtraParameter");
+   dict.SetMethod<&ClearCrashKeyStub>("removeExtraParameter");
  #else
 diff --git a/electron/shell/services/node/node_service.cc b/electron/shell/services/node/node_service.cc
-index 5bc7e1ccdf..e97efa7216 100644
+index 222cec6daa..141eb74b67 100644
 --- a/electron/shell/services/node/node_service.cc
 +++ b/electron/shell/services/node/node_service.cc
-@@ -26,7 +26,7 @@
+@@ -27,7 +27,7 @@
  #include "shell/common/v8_util.h"
  #include "shell/services/node/parent_port.h"
  
@@ -2894,7 +3115,7 @@ index 5bc7e1ccdf..e97efa7216 100644
  #include "shell/common/crash_keys.h"
  #endif
  
-@@ -47,7 +47,7 @@ void V8FatalErrorCallback(const char* location, const char* message) {
+@@ -56,7 +56,7 @@ void V8FatalErrorCallback(const char* location, const char* message) {
      GetRemote()->OnV8FatalError(location, outstream.str());
    }
  
@@ -3138,7 +3359,7 @@ index c4d4d95560..b71bb362e6 100644
  // #target turns orange while hovered. Element.matches(':hover') is not usable
  // here: it stays false while the (never focused) window is inactive even
 diff --git a/electron/spec/api-browser-window.spec.ts b/electron/spec/api-browser-window.spec.ts
-index e7e37e2b15..5a1c4edf87 100755
+index 3a53667d9f..f59cbd469a 100755
 --- a/electron/spec/api-browser-window.spec.ts
 +++ b/electron/spec/api-browser-window.spec.ts
 @@ -119,7 +119,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
@@ -3195,7 +3416,7 @@ index e7e37e2b15..5a1c4edf87 100755
          const w1 = new BrowserWindow({ show: false });
          const w2 = new BrowserWindow({ show: false });
          const w3 = new BrowserWindow({ show: false });
-@@ -2237,7 +2237,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -2257,7 +2257,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
          });
        });
  
@@ -3204,7 +3425,7 @@ index e7e37e2b15..5a1c4edf87 100755
          it('checks normal bounds when maximized', async () => {
            const bounds = w.getBounds();
            const maximize = once(w, 'maximize');
-@@ -2456,7 +2456,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -2476,7 +2476,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
          });
        });
  
@@ -3213,7 +3434,7 @@ index e7e37e2b15..5a1c4edf87 100755
          it('checks normal bounds when minimized', async () => {
            const bounds = w.getBounds();
            const minimize = once(w, 'minimize');
-@@ -3818,7 +3818,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -3838,7 +3838,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
        expect(overlayRectPreMax.height).toBe(size);
  
        // 'maximize' event is not emitted on Linux in CI.
@@ -3222,7 +3443,7 @@ index e7e37e2b15..5a1c4edf87 100755
          const maximize = once(w, 'maximize');
          w.show();
          w.maximize();
-@@ -3993,7 +3993,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -4013,7 +4013,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
          expect(preMaxHeight).toBe(size);
  
          // 'maximize' event is not emitted on Linux in CI.
@@ -3231,16 +3452,16 @@ index e7e37e2b15..5a1c4edf87 100755
            const maximize = once(w, 'maximize');
            w.show();
            w.maximize();
-@@ -5501,7 +5501,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
-         expect(test.nodeTimers).toBe(true);
-         expect(test.nodeUrl).toBe(true);
+@@ -5469,7 +5469,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+         expect(test.typeofClearImmediate).toBe('undefined');
+         expect(test.typeofGlobal).toBe('object');
  
 -        if (process.platform === 'linux' && test.osSandbox) {
 +        if ((process.platform === 'linux' || process.platform === 'freebsd' || process.platform === 'netbsd') && test.osSandbox) {
            expect(test.creationTime, 'creation time').toBeNull();
            expect(test.systemMemoryInfo, 'system memory info').toBeNull();
          } else {
-@@ -6019,7 +6019,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -5993,7 +5993,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
      });
    });
  
@@ -3249,7 +3470,7 @@ index e7e37e2b15..5a1c4edf87 100755
      afterEach(closeAllWindows);
      it('emits an event when window is maximized', async () => {
        const w = new BrowserWindow({ show: false });
-@@ -6295,7 +6295,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -6269,7 +6269,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
      // TODO(zcbenz):
      // This test does not run on Linux CI. See:
      // https://github.com/electron/electron/issues/28699
@@ -3258,7 +3479,7 @@ index e7e37e2b15..5a1c4edf87 100755
        'should bring a minimized maximized window back to maximized state',
        async () => {
          const w = new BrowserWindow({});
-@@ -6313,7 +6313,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -6287,7 +6287,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
        }
      );
  
@@ -3267,7 +3488,7 @@ index e7e37e2b15..5a1c4edf87 100755
        const w = new BrowserWindow({ show: false });
        w.show();
  
-@@ -6336,7 +6336,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -6310,7 +6310,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
    });
  
    // TODO(dsanders11): Enable once maximize event works on Linux again on CI
@@ -3276,7 +3497,7 @@ index e7e37e2b15..5a1c4edf87 100755
      afterEach(closeAllWindows);
      it('should show the window if it is not currently shown', async () => {
        const w = new BrowserWindow({ show: false });
-@@ -6373,7 +6373,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -6347,7 +6347,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
  
      // TODO(dsanders11): Enable once minimize event works on Linux again.
      //                   See https://github.com/electron/electron/issues/28699
@@ -3285,7 +3506,7 @@ index e7e37e2b15..5a1c4edf87 100755
        const w = new BrowserWindow();
        const minimize = once(w, 'minimize');
        w.minimize();
-@@ -6893,7 +6893,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -6867,7 +6867,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
        });
  
        // On Linux there is no "resizable" property of a window.
@@ -3294,7 +3515,7 @@ index e7e37e2b15..5a1c4edf87 100755
          const w = new BrowserWindow({ show: false });
          expect(w.resizable, 'resizable').toBe(true);
  
-@@ -7134,7 +7134,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -7108,7 +7108,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
      });
    });
  
@@ -3303,7 +3524,7 @@ index e7e37e2b15..5a1c4edf87 100755
      // Not implemented on Linux.
      afterEach(closeAllWindows);
  
-@@ -8571,7 +8571,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
+@@ -8545,7 +8545,7 @@ describe('BrowserWindow module', { retry: 0 }, () => {
    describe('"transparent" option', { tags: ['serial'] }, () => {
      afterEach(closeAllWindows);
  
@@ -3313,7 +3534,7 @@ index e7e37e2b15..5a1c4edf87 100755
        async () => {
          const w = new BrowserWindow({
 diff --git a/electron/spec/api-clipboard.spec.ts b/electron/spec/api-clipboard.spec.ts
-index 800680cab5..c673d935a8 100644
+index d87e3dc569..6667be3c09 100644
 --- a/electron/spec/api-clipboard.spec.ts
 +++ b/electron/spec/api-clipboard.spec.ts
 @@ -149,7 +149,7 @@ describe('clipboard module', { tags: ['serial'] }, () => {
@@ -3362,11 +3583,11 @@ index 800680cab5..c673d935a8 100644
    });
  });
 diff --git a/electron/spec/api-content-tracing.spec.ts b/electron/spec/api-content-tracing.spec.ts
-index e1fd6236ae..9d15e1808b 100644
+index 6ea01e7de2..955dde603a 100644
 --- a/electron/spec/api-content-tracing.spec.ts
 +++ b/electron/spec/api-content-tracing.spec.ts
-@@ -23,7 +23,7 @@ const isCI = !!process.env.CI;
- const fixturesPath = path.resolve(import.meta.dirname, 'fixtures');
+@@ -156,7 +156,7 @@ const getTraceMetadata = (filePath: string) =>
+   );
  
  // FIXME: The tests are skipped on linux arm64
 -ifdescribe(process.arch !== 'arm64' || process.platform !== 'linux')('contentTracing', () => {
@@ -3374,7 +3595,7 @@ index e1fd6236ae..9d15e1808b 100644
    let pendingRecording: Promise<string> | undefined;
    const record = (
      options: TraceConfig | TraceCategoriesAndOptions,
-@@ -125,7 +125,7 @@ ifdescribe(process.arch !== 'arm64' || process.platform !== 'linux')('contentTra
+@@ -306,7 +306,7 @@ ifdescribe(process.arch !== 'arm64' || process.platform !== 'linux')('contentTra
      });
    });
  
@@ -3384,10 +3605,10 @@ index e1fd6236ae..9d15e1808b 100644
      it.skip('does not crash on empty string', async () => {
        const options = {
 diff --git a/electron/spec/api-crash-reporter.spec.ts b/electron/spec/api-crash-reporter.spec.ts
-index 9ae4d1a6a5..507a9a2ed5 100644
+index 113c1cf002..d434cd9029 100644
 --- a/electron/spec/api-crash-reporter.spec.ts
 +++ b/electron/spec/api-crash-reporter.spec.ts
-@@ -182,7 +182,7 @@ ifdescribe(!process.mas && !process.env.DISABLE_CRASH_REPORTER_TESTS)('crashRepo
+@@ -202,7 +202,7 @@ ifdescribe(!process.mas && !process.env.DISABLE_CRASH_REPORTER_TESTS)('crashRepo
  
      // Ensures that passing in crashpadHandlerPID flag for Linx child processes
      // does not affect child process args.
@@ -3396,7 +3617,7 @@ index 9ae4d1a6a5..507a9a2ed5 100644
        const { port, waitForCrash } = await startServer();
        let exitCode: number | null = null;
        const appPath = path.join(import.meta.dirname, 'fixtures', 'apps', 'crash');
-@@ -658,7 +658,7 @@ ifdescribe(!process.mas && !process.env.DISABLE_CRASH_REPORTER_TESTS)('crashRepo
+@@ -678,7 +678,7 @@ ifdescribe(!process.mas && !process.env.DISABLE_CRASH_REPORTER_TESTS)('crashRepo
      }
  
      const processList =
@@ -3405,7 +3626,7 @@ index 9ae4d1a6a5..507a9a2ed5 100644
          ? ['main', 'renderer', 'sandboxed-renderer']
          : ['main', 'renderer', 'sandboxed-renderer', 'node'];
      for (const crashingProcess of processList) {
-@@ -675,7 +675,7 @@ ifdescribe(!process.mas && !process.env.DISABLE_CRASH_REPORTER_TESTS)('crashRepo
+@@ -695,7 +695,7 @@ ifdescribe(!process.mas && !process.env.DISABLE_CRASH_REPORTER_TESTS)('crashRepo
              return app.getPath('crashDumps');
            });
            let reportsDir = crashesDir;
@@ -3414,7 +3635,7 @@ index 9ae4d1a6a5..507a9a2ed5 100644
              reportsDir = path.join(crashesDir, 'completed');
            } else if (process.platform === 'win32') {
              reportsDir = path.join(crashesDir, 'reports');
-@@ -703,7 +703,7 @@ ifdescribe(!process.mas && !process.env.DISABLE_CRASH_REPORTER_TESTS)('crashRepo
+@@ -723,7 +723,7 @@ ifdescribe(!process.mas && !process.env.DISABLE_CRASH_REPORTER_TESTS)('crashRepo
            expect(remoteCrashesDir).toBe(crashesDir);
  
            let reportsDir = crashesDir;
@@ -3539,10 +3760,10 @@ index 15a09698d5..8bbd8024c4 100644
        () =>
          new Promise<void>((resolve, reject) => {
 diff --git a/electron/spec/api-native-image.spec.ts b/electron/spec/api-native-image.spec.ts
-index 02f2114013..6b730e52c6 100644
+index 0bfd063169..af9371d1b4 100644
 --- a/electron/spec/api-native-image.spec.ts
 +++ b/electron/spec/api-native-image.spec.ts
-@@ -569,7 +569,7 @@ describe('nativeImage module', () => {
+@@ -585,7 +585,7 @@ describe('nativeImage module', () => {
      });
    });
  
@@ -3583,7 +3804,7 @@ index 196f755b66..9ffb340dc5 100644
      async () => {
        const appProcess = ChildProcess.spawn(process.execPath, [appPath], {
 diff --git a/electron/spec/api-net.spec.ts b/electron/spec/api-net.spec.ts
-index 19a9520170..f4dd84fa49 100644
+index 38d12b410b..6092fafa8b 100644
 --- a/electron/spec/api-net.spec.ts
 +++ b/electron/spec/api-net.spec.ts
 @@ -2193,7 +2193,7 @@ describe('net module', () => {
@@ -3652,11 +3873,24 @@ index e8ffae7149..ceb9e48e6f 100644
      it('can add variables while another thread reads the environment', async () => {
        const fixture = path.join(import.meta.dirname, 'fixtures', 'api', 'environ-write-race.js');
        const child = cp.spawn(process.execPath, [fixture], { stdio: ['ignore', 'pipe', 'inherit'] });
+diff --git a/electron/spec/api-protocol.spec.ts b/electron/spec/api-protocol.spec.ts
+index d324f85261..862f854a69 100644
+--- a/electron/spec/api-protocol.spec.ts
++++ b/electron/spec/api-protocol.spec.ts
+@@ -3037,7 +3037,7 @@ describe('protocol module', () => {
+       expect(relayedVsDirect, details).toBeLessThan(5);
+       // Relaying should beat pumping the body through JS on the same machine
+       // (about 0.5x on Linux). Only Linux has been measured so far.
+-      if (process.platform === 'linux') {
++      if (process.platform === 'linux' || process.platform === 'freebsd') {
+         expect(relayedVsPiped, details).toBeLessThan(0.8);
+       }
+     });
 diff --git a/electron/spec/api-safe-storage.spec.ts b/electron/spec/api-safe-storage.spec.ts
-index d582f3ef1e..c5752fd731 100644
+index 852ec03d64..370d08c216 100644
 --- a/electron/spec/api-safe-storage.spec.ts
 +++ b/electron/spec/api-safe-storage.spec.ts
-@@ -11,7 +11,7 @@ import { ifdescribe } from './lib/spec-helpers.ts';
+@@ -12,7 +12,7 @@ import { expectWarningMessages } from './lib/warning-helpers.ts';
  
  describe('safeStorage module', () => {
    beforeAll(() => {
@@ -3665,7 +3899,7 @@ index d582f3ef1e..c5752fd731 100644
        safeStorage.setUsePlainTextEncryption(true);
      }
    });
-@@ -29,7 +29,7 @@ describe('safeStorage module', () => {
+@@ -42,7 +42,7 @@ describe('safeStorage module', () => {
      });
    });
  
@@ -3706,10 +3940,10 @@ index 88a59f8eb0..fc3455fc6f 100644
          expect(bounds).toHaveProperty('height', expect.any(Number));
        } else {
 diff --git a/electron/spec/api-session.spec.ts b/electron/spec/api-session.spec.ts
-index c86273dffc..59034421d3 100644
+index bd42a90f46..4b5846e97f 100644
 --- a/electron/spec/api-session.spec.ts
 +++ b/electron/spec/api-session.spec.ts
-@@ -1897,7 +1897,7 @@ describe('session module', () => {
+@@ -1896,7 +1896,7 @@ describe('session module', { retry: 0 }, () => {
      // hosts on the fake session bus. The mock answers with the path queued
      // through QueueResponse, or cancels when nothing is queued.
      ifdescribe(
@@ -3762,7 +3996,7 @@ index e6144d5257..8d0093a27c 100644
    let crossSiteUrl: string;
    let serverUrl: string;
 diff --git a/electron/spec/api-system-preferences.spec.ts b/electron/spec/api-system-preferences.spec.ts
-index 9accac773e..bd397b2a87 100644
+index 3577496401..8f2ab1817a 100644
 --- a/electron/spec/api-system-preferences.spec.ts
 +++ b/electron/spec/api-system-preferences.spec.ts
 @@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
@@ -3806,10 +4040,10 @@ index 34ae188694..afc8909bea 100644
        expect(bounds).toBeTypeOf('object');
        expect(Object.keys(bounds).sort()).toEqual(['height', 'width', 'x', 'y']);
 diff --git a/electron/spec/api-utility-process.spec.ts b/electron/spec/api-utility-process.spec.ts
-index 96f530bb92..5fd8eb2102 100644
+index 86aa125dae..39403077c2 100644
 --- a/electron/spec/api-utility-process.spec.ts
 +++ b/electron/spec/api-utility-process.spec.ts
-@@ -683,7 +683,7 @@ describe('utilityProcess module', { retry: 0 }, () => {
+@@ -703,7 +703,7 @@ describe('utilityProcess module', { retry: 0 }, () => {
        expect(output).toContain(result);
      });
  
@@ -3818,7 +4052,7 @@ index 96f530bb92..5fd8eb2102 100644
        const message = 'Message from utility process';
        const child = utilityProcess.fork(path.join(fixturesPath, 'expose-main-process-module.js'));
        await once(child, 'spawn');
-@@ -720,7 +720,7 @@ describe('utilityProcess module', { retry: 0 }, () => {
+@@ -740,7 +740,7 @@ describe('utilityProcess module', { retry: 0 }, () => {
        await closeWindow(w);
      });
  
@@ -3828,10 +4062,10 @@ index 96f530bb92..5fd8eb2102 100644
        await once(child, 'spawn');
        const [data] = await once(child, 'message');
 diff --git a/electron/spec/api-web-contents.spec.ts b/electron/spec/api-web-contents.spec.ts
-index 13e0432e3d..d255d9e904 100644
+index 233a4e1a7b..5d63cda28f 100644
 --- a/electron/spec/api-web-contents.spec.ts
 +++ b/electron/spec/api-web-contents.spec.ts
-@@ -1649,7 +1649,7 @@ describe('webContents module', { retry: 0 }, () => {
+@@ -1678,7 +1678,7 @@ describe('webContents module', { retry: 0 }, () => {
      // back to OpenFolder() which does a blocking DirectoryExists() on the UI
      // thread (pre-existing behavior). Workspace-gating is covered by the test
      // above.
@@ -3840,7 +4074,7 @@ index 13e0432e3d..d255d9e904 100644
        'reveals paths under a registered workspace folder without executing them',
        // Opens a real Finder/Explorer window, which takes focus and stays open.
        { tags: ['serial'] },
-@@ -1675,7 +1675,7 @@ describe('webContents module', { retry: 0 }, () => {
+@@ -1704,7 +1704,7 @@ describe('webContents module', { retry: 0 }, () => {
    // xdg-desktop-portal FileChooser that script/dbus_mock.py hosts on the fake
    // session bus.
    ifdescribe(
@@ -3849,7 +4083,7 @@ index 13e0432e3d..d255d9e904 100644
        process.arch !== 'ia32' &&
        !process.arch.startsWith('arm') &&
        !!process.env.DBUS_SESSION_BUS_ADDRESS
-@@ -5830,7 +5830,7 @@ describe('webContents module', { retry: 0 }, () => {
+@@ -5925,7 +5925,7 @@ describe('webContents module', { retry: 0 }, () => {
      });
  
      // TODO(codebytere): OOPIF printing is disabled on Linux at the moment due to crashes.
@@ -3859,7 +4093,7 @@ index 13e0432e3d..d255d9e904 100644
          res.writeHead(200);
          res.end(`
 diff --git a/electron/spec/asar.spec.ts b/electron/spec/asar.spec.ts
-index 045e455249..aef78f603f 100644
+index aba1800011..aea8037ef5 100644
 --- a/electron/spec/asar.spec.ts
 +++ b/electron/spec/asar.spec.ts
 @@ -749,7 +749,7 @@ describe('asar package', () => {
@@ -3872,7 +4106,7 @@ index 045e455249..aef78f603f 100644
          async () => {
            const app = j(tmp, unicodeDir, 'main-app.asar');
 diff --git a/electron/spec/chromium.spec.ts b/electron/spec/chromium.spec.ts
-index dd3faa91a4..de3839e7e7 100644
+index bceaf33d80..e79c1e4bea 100644
 --- a/electron/spec/chromium.spec.ts
 +++ b/electron/spec/chromium.spec.ts
 @@ -614,15 +614,15 @@ describe('command line switches', () => {
@@ -3895,7 +4129,7 @@ index dd3faa91a4..de3839e7e7 100644
        testLocale('', lcAll, true)
      );
    });
-@@ -2175,7 +2175,7 @@ describe('chromium features', () => {
+@@ -2257,7 +2257,7 @@ describe('chromium features', () => {
    // fake session bus. A pick succeeds with the URIs queued through
    // QueueResponse; with nothing queued the mock cancels it.
    ifdescribe(
@@ -3904,7 +4138,7 @@ index dd3faa91a4..de3839e7e7 100644
        process.arch !== 'ia32' &&
        !process.arch.startsWith('arm') &&
        !!process.env.DBUS_SESSION_BUS_ADDRESS
-@@ -2271,7 +2271,7 @@ describe('chromium features', () => {
+@@ -2353,7 +2353,7 @@ describe('chromium features', () => {
    // fake session bus. A pick succeeds with the URIs queued through
    // QueueResponse; with nothing queued the mock cancels it.
    ifdescribe(
@@ -3913,7 +4147,7 @@ index dd3faa91a4..de3839e7e7 100644
        process.arch !== 'ia32' &&
        !process.arch.startsWith('arm') &&
        !!process.env.DBUS_SESSION_BUS_ADDRESS
-@@ -4795,12 +4795,12 @@ describe('font fallback', () => {
+@@ -5064,12 +5064,12 @@ describe('font fallback', () => {
        expect(fonts[0].familyName).toBe('Arial');
      } else if (process.platform === 'darwin') {
        expect(fonts[0].familyName).toBe('Helvetica');
@@ -3928,7 +4162,7 @@ index dd3faa91a4..de3839e7e7 100644
      const html = `
      <html lang="ja-JP">
        <head>
-@@ -5649,7 +5649,7 @@ describe('paste execCommand', { tags: ['serial'] }, () => {
+@@ -5918,7 +5918,7 @@ describe('paste execCommand', { tags: ['serial'] }, () => {
    });
  });
  
@@ -3951,18 +4185,31 @@ index cca87ed84c..66cd293acc 100644
      default: {
        return true;
 diff --git a/electron/spec/desktop-name.spec.ts b/electron/spec/desktop-name.spec.ts
-index 4c6942ba69..d2b4adbce8 100644
+index 4ffb64e474..08f220bd0e 100644
 --- a/electron/spec/desktop-name.spec.ts
 +++ b/electron/spec/desktop-name.spec.ts
-@@ -10,7 +10,7 @@ const { defaultDesktopName }: typeof import('../lib/browser/desktop-name.ts') =
-   '../lib/browser/desktop-name.ts'
- );
+@@ -6,7 +6,7 @@ import { ifdescribe } from './lib/spec-helpers.ts';
+ 
+ const { defaultDesktopName } = process._linkedBinding('electron_browser_app');
  
 -ifdescribe(process.platform === 'linux')('defaultDesktopName', () => {
 +ifdescribe(process.platform === 'linux' || process.platform === 'freebsd' || process.platform === 'netbsd')('defaultDesktopName', () => {
    it("derives an appropriate .desktop name from the app's human readable name", () => {
      const fallback = `${path.basename(process.execPath)}.desktop`;
      const cases: Array<[string | undefined, string]> = [
+diff --git a/electron/spec/extensions.spec.ts b/electron/spec/extensions.spec.ts
+index 5a6b6081b5..0e4182271b 100644
+--- a/electron/spec/extensions.spec.ts
++++ b/electron/spec/extensions.spec.ts
+@@ -113,7 +113,7 @@ describe('chrome extensions', { retry: 0 }, () => {
+   // On Linux, using this API scans mounted devices. A device with no identifying
+   // udev properties, as seen on CI, fails DCHECK(!unique_id.empty()) in
+   // storage_monitor::StorageInfo::MakeDeviceId().
+-  ifdescribe(process.platform !== 'linux')('chrome.system.storage', () => {
++  ifdescribe(process.platform !== 'linux' && process.platform !== 'freebsd')('chrome.system.storage', () => {
+     let w: BrowserWindow;
+ 
+     beforeEach(async () => {
 diff --git a/electron/spec/fixtures/api/safe-storage/decrypt-app/main.js b/electron/spec/fixtures/api/safe-storage/decrypt-app/main.js
 index fe983e4d54..831d29b040 100644
 --- a/electron/spec/fixtures/api/safe-storage/decrypt-app/main.js
@@ -4003,7 +4250,7 @@ index c2761afc41..2ec5b0a573 100644
      case 'darwin':
        return path.resolve(__dirname, 'build/Release/foo.dylib');
 diff --git a/electron/spec/lib/spec-helpers.ts b/electron/spec/lib/spec-helpers.ts
-index 6a45bc81ff..7518a567c7 100644
+index 5c1ccd939d..4576c2d747 100644
 --- a/electron/spec/lib/spec-helpers.ts
 +++ b/electron/spec/lib/spec-helpers.ts
 @@ -19,7 +19,7 @@ export const ifit = (condition: boolean) => (condition ? it : it.skip);
@@ -4016,7 +4263,7 @@ index 6a45bc81ff..7518a567c7 100644
      !!process.env.WAYLAND_DISPLAY ||
      process.argv.includes('--ozone-platform=wayland'));
 diff --git a/electron/spec/node.spec.ts b/electron/spec/node.spec.ts
-index 336d9f7abd..0bae7ffbf5 100644
+index aa8c45f881..4b35a510aa 100644
 --- a/electron/spec/node.spec.ts
 +++ b/electron/spec/node.spec.ts
 @@ -240,7 +240,7 @@ describe('node feature', () => {
@@ -4055,10 +4302,10 @@ index 71fb5cfdfd..7dbaf56f1b 100644
  
    beforeAll(() => {
 diff --git a/electron/spec/webview.spec.ts b/electron/spec/webview.spec.ts
-index d75cedd9eb..9a6066b971 100644
+index f9dbabd609..1bb82ef872 100644
 --- a/electron/spec/webview.spec.ts
 +++ b/electron/spec/webview.spec.ts
-@@ -626,7 +626,7 @@ describe('<webview> tag', () => {
+@@ -641,7 +641,7 @@ describe('<webview> tag', () => {
      });
  
      // FIXME(zcbenz): Fullscreen events do not work on Linux.
@@ -4068,10 +4315,10 @@ index d75cedd9eb..9a6066b971 100644
        const enterFullScreen = once(w, 'enter-full-screen');
        await webview.executeJavaScript('document.getElementById("div").requestFullscreen()', true);
 diff --git a/net/dns/dns_config_service_posix.cc b/net/dns/dns_config_service_posix.cc
-index 1c4f4bb4a8..69d948ff24 100644
+index a91fd3894c..b1ea9b7131 100644
 --- a/net/dns/dns_config_service_posix.cc
 +++ b/net/dns/dns_config_service_posix.cc
-@@ -146,6 +146,7 @@ class DnsConfigServicePosix::Watcher : public DnsConfigService::Watcher {
+@@ -147,6 +147,7 @@ class DnsConfigServicePosix::Watcher : public DnsConfigService::Watcher {
  #endif
  
      bool success = true;
@@ -4079,58 +4326,11 @@ index 1c4f4bb4a8..69d948ff24 100644
      if (!config_watcher_.Watch(base::BindRepeating(&Watcher::OnConfigChanged,
                                                     base::Unretained(this)))) {
        LOG(ERROR) << "DNS config watch failed to start.";
-diff --git a/rollup/rust/bindings_napi/Cargo.toml b/rollup/rust/bindings_napi/Cargo.toml
-index dc6c178f95..cde5a46726 100644
---- a/rollup/rust/bindings_napi/Cargo.toml
-+++ b/rollup/rust/bindings_napi/Cargo.toml
-@@ -15,7 +15,7 @@ napi-derive = "3.5.5"
- parse_ast = { path = "../parse_ast" }
- xxhash = { path = "../xxhash" }
- 
--[target.'cfg(not(any(target_os = "linux", target_os = "freebsd")))'.dependencies]
-+[target.'cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd")))'.dependencies]
- mimalloc-safe = { version = "0.1.58" }
- 
- # Readable version of the target specifier
-@@ -33,7 +33,7 @@ mimalloc-safe = { version = "0.1.58" }
- # 		)
- # 	)
- # )
--[target.'cfg(any(all(target_os = "linux", not(target_arch = "loongarch64"), not(all(target_arch = "riscv64", target_env = "musl")), not(target_env = "ohos")), all(target_os = "freebsd", not(target_arch = "aarch64"))))'.dependencies]
-+[target.'cfg(any(all(target_os = "linux", not(target_arch = "loongarch64"), not(all(target_arch = "riscv64", target_env = "musl")), not(target_env = "ohos")), all(target_os = "openbsd", not(target_arch = "aarch64")), all(target_os = "freebsd", not(target_arch = "aarch64")), all(target_os = "netbsd", not(target_arch = "aarch64"))))'.dependencies]
- mimalloc-safe = { version = "0.1.58", features = ["local_dynamic_tls"] }
- 
- # Disable architecture specific optimizations on aarch64 platforms
-diff --git a/rollup/rust/bindings_napi/src/lib.rs b/rollup/rust/bindings_napi/src/lib.rs
-index dde2281861..7c00c1f638 100644
---- a/rollup/rust/bindings_napi/src/lib.rs
-+++ b/rollup/rust/bindings_napi/src/lib.rs
-@@ -8,6 +8,8 @@ use std::mem;
-   not(all(target_os = "linux", target_arch = "riscv64", target_env = "musl")),
-   not(all(target_os = "linux", target_env = "ohos")),
-   not(all(target_os = "freebsd", target_arch = "aarch64")),
-+  not(all(target_os = "openbsd", target_arch = "aarch64")),
-+  not(all(target_os = "netbsd", target_arch = "aarch64")),
-   not(debug_assertions)
- ))]
- #[global_allocator]
-diff --git a/third_party/blink/renderer/core/exported/web_view_impl.cc b/third_party/blink/renderer/core/exported/web_view_impl.cc
-index b7fcf1ee2f..c7e34ede6d 100644
---- a/third_party/blink/renderer/core/exported/web_view_impl.cc
-+++ b/third_party/blink/renderer/core/exported/web_view_impl.cc
-@@ -195,6 +195,7 @@
- #include "third_party/icu/source/common/unicode/uscript.h"
- #include "ui/base/mojom/menu_source_type.mojom-blink.h"
- #include "ui/base/ui_base_features.h"
-+#include "ui/gfx/geometry/rect_f.h"
- #include "ui/gfx/geometry/skia_conversions.h"
- 
- #if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_BSD)
 diff --git a/third_party/blink/renderer/core/page/context_menu_controller.cc b/third_party/blink/renderer/core/page/context_menu_controller.cc
-index e1b4c1ff33..69eee03ce3 100644
+index 3253fbc3ab..bd5e6e6e08 100644
 --- a/third_party/blink/renderer/core/page/context_menu_controller.cc
 +++ b/third_party/blink/renderer/core/page/context_menu_controller.cc
-@@ -680,14 +680,13 @@ bool ContextMenuController::ShowContextMenu(
+@@ -721,14 +721,13 @@ bool ContextMenuController::ShowContextMenu(
      if (potential_image_node != nullptr &&
          IsA<HTMLCanvasElement>(potential_image_node)) {
        data.media_type = mojom::blink::ContextMenuDataMediaType::kCanvas;
@@ -4149,10 +4349,10 @@ index e1b4c1ff33..69eee03ce3 100644
      } else if (potential_image_node != nullptr &&
                 !HitTestResult::AbsoluteImageURL(potential_image_node)
 diff --git a/third_party/electron_node/common.gypi b/third_party/electron_node/common.gypi
-index e34954c074..018b726e27 100644
+index d29b175165..08221ee901 100644
 --- a/third_party/electron_node/common.gypi
 +++ b/third_party/electron_node/common.gypi
-@@ -635,11 +635,11 @@
+@@ -614,11 +614,11 @@
            'NOMINMAX',
          ],
        }],
@@ -5002,10 +5202,10 @@ index c5448ddb0e..56fa55f82b 100644
  
  using ncrypto::BignumPointer;
 diff --git a/third_party/electron_node/src/inspector_agent.cc b/third_party/electron_node/src/inspector_agent.cc
-index dec1d25272..9399e2f9b5 100644
+index 8ef5de4b47..d6aed0d027 100644
 --- a/third_party/electron_node/src/inspector_agent.cc
 +++ b/third_party/electron_node/src/inspector_agent.cc
-@@ -104,7 +104,7 @@ static int StartWatchdogThread() {
+@@ -152,7 +152,7 @@ static int StartWatchdogThread() {
    CHECK_EQ(0, uv_sem_init(&start_io_thread_semaphore, 0));
    pthread_attr_t attr;
    CHECK_EQ(0, pthread_attr_init(&attr));
@@ -5015,7 +5215,7 @@ index dec1d25272..9399e2f9b5 100644
    // receive signals. PTHREAD_STACK_MIN + MINSIGSTKSZ is 8 KiB on arm64, which
    // is the musl architecture with the biggest MINSIGSTKSZ so let's use that
 diff --git a/third_party/electron_node/src/node.cc b/third_party/electron_node/src/node.cc
-index a925a952e3..b48807acd7 100644
+index 3056234530..a21ca7c702 100644
 --- a/third_party/electron_node/src/node.cc
 +++ b/third_party/electron_node/src/node.cc
 @@ -87,7 +87,7 @@
@@ -5206,7 +5406,7 @@ index 60d630702b..9b6aea03cb 100644
          ['(OS=="linux" and clang==1) or (v8_current_cpu in ["mips64", "mips64el", "arm", "riscv64", "loong64"])', {
            'link_settings': {
 diff --git a/third_party/electron_node/unofficial.gni b/third_party/electron_node/unofficial.gni
-index bcfcefa94a..a39afd76f8 100644
+index ae8033f70f..78c796ec6c 100644
 --- a/third_party/electron_node/unofficial.gni
 +++ b/third_party/electron_node/unofficial.gni
 @@ -385,6 +385,30 @@ template("node_gn_build") {
@@ -5250,56 +5450,6 @@ index bcfcefa94a..a39afd76f8 100644
          script = "$node_v8_path/tools/run.py"
          sources = []
          data = []
-diff --git a/ui/accessibility/ax_tree.cc b/ui/accessibility/ax_tree.cc
-index 7a7fed39ba..784f4ab563 100644
---- a/ui/accessibility/ax_tree.cc
-+++ b/ui/accessibility/ax_tree.cc
-@@ -1599,12 +1599,6 @@ bool AXTree::Unserialize(const AXTreeUpdate& update) {
-   observers_.Notify(&AXTreeObserver::OnAtomicUpdateFinished, this,
-                     root_->id() != old_root_id, changes);
- 
--#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_BSD)
--  if (update_state.should_clear_extra_announcement_nodes) {
--    ClearExtraAnnouncementNodes();
--  }
--#endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
--
- #if AX_FAIL_FAST_BUILD()
-   CheckTreeConsistency(update);
- #endif
-@@ -2676,14 +2670,6 @@ bool AXTree::CreateNewChildVector(
-     AXTreeUpdateState* update_state) {
-   DCHECK(GetTreeUpdateInProgressState());
-   bool success = true;
--#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_BSD)
--  // If the root node has children added, clear the extra announcement nodes,
--  // which should always have their indices as the last two children of the root
--  // node. They will be recreated if needed, and given the correct indices.
--  if (node == root() && extra_announcement_nodes_) {
--    update_state->should_clear_extra_announcement_nodes = true;
--  }
--#endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
-   new_children->reserve(new_child_ids.size());
-   size_t i = 0;
-   for (AXNodeID child_id : new_child_ids) {
-diff --git a/ui/gfx/font_util.cc b/ui/gfx/font_util.cc
-index 13dcfa03fe..8100ac3a24 100644
---- a/ui/gfx/font_util.cc
-+++ b/ui/gfx/font_util.cc
-@@ -26,8 +26,11 @@ void InitializeFonts() {
-   // the long delay the user would have seen on first rendering.
- 
- #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_BSD)
--  // Early initialize FontConfig.
--  InitializeGlobalFontConfigAsync();
-+  // Ensures the config is created on this thread. It's generally safe to send
-+  // concurrent match requests to fontconfig, but it's unsafe to send match
-+  // requests concurrently to fontconfig initialization.
-+  FcConfig* config = GetGlobalFontConfig();
-+  DCHECK(config);
- #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
- 
- #if BUILDFLAG(IS_WIN)
 diff --git a/ui/gtk/gtk_compat.cc b/ui/gtk/gtk_compat.cc
 index 119642ce4d..ef5f2a6cec 100644
 --- a/ui/gtk/gtk_compat.cc
@@ -5324,7 +5474,7 @@ index 119642ce4d..ef5f2a6cec 100644
    }
  
 diff --git a/ui/shell_dialogs/select_file_dialog.h b/ui/shell_dialogs/select_file_dialog.h
-index 4ac0658720..e7a4003ea0 100644
+index 1d5b7450f0..2583daeff0 100644
 --- a/ui/shell_dialogs/select_file_dialog.h
 +++ b/ui/shell_dialogs/select_file_dialog.h
 @@ -224,7 +224,7 @@ class SHELL_DIALOGS_EXPORT SelectFileDialog
