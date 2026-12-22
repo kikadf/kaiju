@@ -540,17 +540,21 @@ index 771635fe3e..7c54a4916f 100644
  #if !BUILDFLAG(IS_BSD)
      CHECK(GetZygoteForLaunch(), base::NotFatalUntil::M159);
 diff --git a/content/utility/on_device_model/on_device_model_sandbox_init.cc b/content/utility/on_device_model/on_device_model_sandbox_init.cc
-index 0605b48c06..1cbd5495bb 100644
+index 0605b48c06..e10698a1d1 100644
 --- a/content/utility/on_device_model/on_device_model_sandbox_init.cc
 +++ b/content/utility/on_device_model/on_device_model_sandbox_init.cc
-@@ -19,10 +19,16 @@
+@@ -19,10 +19,20 @@
  #endif
  
  #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_BSD)
 +#include <dlfcn.h>
  #include <errno.h>
 +#include <sys/stat.h>
++#if BUILDFLAG(IS_BSD)
++#include <sys/types.h>
++#else
 +#include <sys/sysmacros.h>
++#endif
  
 +#include "base/files/file_enumerator.h"
 +#include "base/strings/stringprintf.h"
@@ -560,7 +564,7 @@ index 0605b48c06..1cbd5495bb 100644
  #if BUILDFLAG(IS_BSD)
  #include "sandbox/policy/sandbox.h"
  #else
-@@ -184,11 +190,27 @@ bool PreSandboxInit() {
+@@ -184,11 +194,27 @@ bool PreSandboxInit() {
          }
        }
      }
@@ -588,8 +592,18 @@ index 0605b48c06..1cbd5495bb 100644
  #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_BSD)
  void AddSandboxLinuxOptions(sandbox::policy::SandboxLinux::Options& options) {
    // Make sure any necessary vendor-specific options are set.
-@@ -212,16 +234,33 @@ void AddSandboxLinuxOptions(sandbox::policy::SandboxLinux::Options& options) {
+@@ -204,24 +230,43 @@ void AddSandboxLinuxOptions(sandbox::policy::SandboxLinux::Options& options) {
+   // is only needed for the chroot layer.
+   options.check_for_open_directories = false;
+ 
++#if !BUILDFLAG(IS_BSD)
+   if (base::FeatureList::IsEnabled(
+           sandbox::policy::features::
+               kOnDeviceModelExecutionMultiThreadedSandbox)) {
+     // Allow threads during sandbox init. Seccomp-BPF will be applied via TSYNC.
+     options.allow_threads_during_sandbox_init = true;
    }
++#endif
  }
  
 -bool PreSandboxHook(sandbox::policy::SandboxLinux::Options options) {

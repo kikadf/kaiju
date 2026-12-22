@@ -32,10 +32,22 @@ index 0db0945b5f..7c54a4916f 100644
      options->current_directory = delegate_->GetCurrentDirectory();
      options->environment = delegate_->GetEnvironment();
 diff --git a/content/utility/on_device_model/on_device_model_sandbox_init.cc b/content/utility/on_device_model/on_device_model_sandbox_init.cc
-index bee150662a..1cbd5495bb 100644
+index bee150662a..e10698a1d1 100644
 --- a/content/utility/on_device_model/on_device_model_sandbox_init.cc
 +++ b/content/utility/on_device_model/on_device_model_sandbox_init.cc
-@@ -199,6 +199,8 @@ bool PreSandboxInit() {
+@@ -22,7 +22,11 @@
+ #include <dlfcn.h>
+ #include <errno.h>
+ #include <sys/stat.h>
++#if BUILDFLAG(IS_BSD)
++#include <sys/types.h>
++#else
+ #include <sys/sysmacros.h>
++#endif
+ 
+ #include "base/files/file_enumerator.h"
+ #include "base/strings/stringprintf.h"
+@@ -199,6 +203,8 @@ bool PreSandboxInit() {
      // `instance` is destroyed, so later dlopen("libvulkan.so.1") calls (e.g.
      // content::LoadLibrariesForGpu()) reuse it instead of loading another copy.
      dlopen("libvulkan.so.1", RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE);
@@ -44,6 +56,21 @@ index bee150662a..1cbd5495bb 100644
  #endif
  #endif
    }
+@@ -224,12 +230,14 @@ void AddSandboxLinuxOptions(sandbox::policy::SandboxLinux::Options& options) {
+   // is only needed for the chroot layer.
+   options.check_for_open_directories = false;
+ 
++#if !BUILDFLAG(IS_BSD)
+   if (base::FeatureList::IsEnabled(
+           sandbox::policy::features::
+               kOnDeviceModelExecutionMultiThreadedSandbox)) {
+     // Allow threads during sandbox init. Seccomp-BPF will be applied via TSYNC.
+     options.allow_threads_during_sandbox_init = true;
+   }
++#endif
+ }
+ 
+ bool PreSandboxHook(bool run_pre_sandbox_init,
 diff --git a/electron/BUILD.gn b/electron/BUILD.gn
 index ea967bf3b3..dcade97246 100644
 --- a/electron/BUILD.gn
